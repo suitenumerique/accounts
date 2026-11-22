@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(oidc) tell the issuer of the sub on token introspection
+
 ## [v0.8.0] - 2026-12-28
 
 ### Changed

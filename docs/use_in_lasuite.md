@@ -119,6 +119,7 @@ Note that the response will be modified according to those rules:
 {
    "active": "copied as is",
    "sub": "changed to match the accounts sub",
+   "sub_issuer": "the issuer of the sub",
    "scope": "filtered against a whitelist",
    "client_id": "copied as is",
    "aud": "copied as is"

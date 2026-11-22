@@ -659,6 +659,7 @@ def test_introspect_returns_active_metadata_for_valid_token(
         "username": user.get_username(),
         "iat": int(token.created.timestamp()),
         "sub": user.sub,
+        "sub_issuer": settings.OAUTH2_PROVIDER["OIDC_ISS_ENDPOINT"],
         "aud": application.client_id,
         "iss": settings.OAUTH2_PROVIDER["OIDC_ISS_ENDPOINT"],
     }
@@ -740,6 +741,10 @@ def test_introspect_rejects_unauthenticated_clients(client, token_type):
 @pytest.mark.usefixtures("upstream_oidc_mocks")
 def test_introspect_psa_backend_fallback(responses, settings, client):
     """When configured the introspect endpoint should rewrite the PSA backend response"""
+    settings.OAUTH2_PROVIDER = {
+        **settings.OAUTH2_PROVIDER,
+        "OIDC_ISS_ENDPOINT": "http://issuer.domain",
+    }
     settings.OAUTH2_PROVIDER_INTROSPECTION_PSA_BACKEND_FALLBACK = [ProConnect.name]
     settings.OAUTH2_PROVIDER_INTROSPECTION_PSA_BACKEND_FALLBACK_PASSTHROUGH_SCOPES = [
         "keep_it",
@@ -768,6 +773,7 @@ def test_introspect_psa_backend_fallback(responses, settings, client):
     assert response.json() == {
         "active": True,
         "sub": idp_user.user.sub,
+        "sub_issuer": "http://issuer.domain",
         "scope": "keep_it keep_it_too",
         "client_id": "the-client-id",
         "aud": "the-audience",
@@ -798,7 +804,12 @@ def test_introspect_psa_backend_fallback_when_the_sub_is_unknown(
             **_build_basic_auth_headers(application),
         )
     assert response.status_code == 200
-    assert response.json() == {"active": True, "sub": upstream_sub}
+    # No `iss` for a ProConnect token
+    assert response.json() == {
+        "active": True,
+        "sub": upstream_sub,
+        "sub_issuer": settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT,
+    }
     assert (
         "No accounts user mapped to this pro-connect identity, "
         "forwarding its sub on token introspection"

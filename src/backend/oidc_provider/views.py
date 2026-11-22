@@ -199,6 +199,7 @@ class IntrospectTokenView(ClientProtectedScopedResourceView):
                     "exp": int(token.expires.timestamp()),
                     "iat": int(token.created.timestamp()),
                     "sub": token.user.sub,
+                    "sub_issuer": oauth2_settings.oidc_issuer(self.request),
                     "aud": token.application.client_id,
                     "iss": oauth2_settings.oidc_issuer(self.request),
                 }
@@ -225,6 +226,7 @@ class IntrospectTokenView(ClientProtectedScopedResourceView):
                     # No "exp" as the default oauth2_provider RefreshToken doesn't expire
                     "iat": int(token.created.timestamp()),
                     "sub": token.user.sub,
+                    "sub_issuer": oauth2_settings.oidc_issuer(self.request),
                     "aud": token.application.client_id,
                     "iss": oauth2_settings.oidc_issuer(self.request),
                 }
@@ -253,11 +255,17 @@ class IntrospectTokenView(ClientProtectedScopedResourceView):
             # Translate the backend's sub to the accounts' sub. When the user never
             # logged in through accounts, resource servers may still know them by the
             # backend's sub, so forward it as is rather than leaving them unidentified.
+            # `sub_issuer` tells which issuer the sub belongs to. `iss`, the issuer
+            # of the token, is the backend: it is left out, as the published
+            # django-lasuite rejects any other issuer than its `OIDC_OP_URL` setting.
             if subject := introspection_response.get("sub"):
                 if social_auth := IdentityProviderUser.get_social_auth(
                     provider=backend.name, uid=subject
                 ):
                     rewritten_response["sub"] = social_auth.user.sub
+                    rewritten_response["sub_issuer"] = oauth2_settings.oidc_issuer(
+                        self.request
+                    )
                 else:
                     # Do not log the sub: it identifies a person.
                     logger.warning(
@@ -266,6 +274,7 @@ class IntrospectTokenView(ClientProtectedScopedResourceView):
                         backend.name,
                     )
                     rewritten_response["sub"] = subject
+                    rewritten_response["sub_issuer"] = backend.id_token_issuer()
             # Limit which scope are forwarded as is, we don't necessarily have the same ones
             if scope := introspection_response.get("scope"):
                 rewritten_response["scope"] = " ".join(
