@@ -129,6 +129,20 @@ class RPInitiatedLogoutView(OAuth2RPInitiatedLogoutView):
         )
 
 
+def get_authenticated_client(oauthlib_core, request):
+    """Return the client authenticated by its credentials, None otherwise.
+
+    Same as OAuthLibCore.authenticate_client, which only returns a boolean:
+    the client is needed for its policy.
+    """
+    # pylint: disable=protected-access
+    uri, http_method, body, headers = oauthlib_core._extract_params(request)  # noqa: SLF001
+    oauth_request = OauthlibRequest(uri, http_method, body, headers)
+    if not oauthlib_core.server.request_validator.authenticate_client(oauth_request):
+        return None
+    return oauth_request.client
+
+
 def introspect_with_psa_backend(backend, token_value):
     """Introspect a token with the identity provider of a Python Social Auth backend.
 
@@ -172,12 +186,25 @@ class IntrospectTokenView(ClientProtectedScopedResourceView):
     The oauth2_provider's IntrospectTokenView doesn't
     follow the specs so we try to do better.
 
-    To access this view the request must pass a
-    OAuth2 Bearer Token with the scope `introspection`.
+    To access this view the request must pass the client credentials, or
+    an OAuth2 Bearer Token with the scope `introspection`.
     """
 
     required_scopes = ["introspection"]
     INACTIVE_RESPONSE = JsonResponse({"active": False})
+    client = None
+
+    def authenticate_client(self, request):
+        """Authenticate the client like oauth2_provider, and remember it."""
+        self.client = get_authenticated_client(self.get_oauthlib_core(), request)
+        return self.client is not None
+
+    def verify_request(self, request):
+        """Verify the Bearer token like oauth2_provider, and remember its client."""
+        valid, oauth_request = super().verify_request(request)
+        if valid:
+            self.client = oauth_request.client
+        return valid, oauth_request
 
     def _get_access_token_response(self, token_value):
         try:
@@ -252,29 +279,34 @@ class IntrospectTokenView(ClientProtectedScopedResourceView):
                 for k, v in introspection_response.items()
                 if k in {"active", "client_id", "aud"}
             }
-            # Translate the backend's sub to the accounts' sub. When the user never
-            # logged in through accounts, resource servers may still know them by the
-            # backend's sub, so forward it as is rather than leaving them unidentified.
             # `sub_issuer` tells which issuer the sub belongs to. `iss`, the issuer
             # of the token, is the backend: it is left out, as the published
             # django-lasuite rejects any other issuer than its `OIDC_OP_URL` setting.
             if subject := introspection_response.get("sub"):
-                if social_auth := IdentityProviderUser.get_social_auth(
-                    provider=backend.name, uid=subject
-                ):
-                    rewritten_response["sub"] = social_auth.user.sub
-                    rewritten_response["sub_issuer"] = oauth2_settings.oidc_issuer(
-                        self.request
-                    )
-                else:
-                    # Do not log the sub: it identifies a person.
-                    logger.warning(
-                        "No accounts user mapped to this %s identity, "
-                        "forwarding its sub on token introspection",
-                        backend.name,
-                    )
-                    rewritten_response["sub"] = subject
-                    rewritten_response["sub_issuer"] = backend.id_token_issuer()
+                rewritten_response["sub"] = subject
+                rewritten_response["sub_issuer"] = backend.id_token_issuer()
+                # Translate the backend's sub to the accounts' sub. When the user never
+                # logged in through accounts, resource servers may still know them by the
+                # backend's sub, so forward it as is rather than leaving them unidentified.
+                if ApplicationPolicy.for_application(self.client).rewrite_sub:
+                    if social_auth := IdentityProviderUser.get_social_auth(
+                        provider=backend.name, uid=subject
+                    ):
+                        rewritten_response["sub"] = social_auth.user.sub
+                        rewritten_response["sub_issuer"] = oauth2_settings.oidc_issuer(
+                            self.request
+                        )
+                    else:
+                        logger.warning(
+                            "No accounts user mapped to the %s identity %s, forwarding "
+                            "its sub on token introspection to the client %s (%s), "
+                            "introspected token issued to %s",
+                            backend.name,
+                            subject,
+                            self.client.name,
+                            self.client.client_id,
+                            introspection_response.get("client_id"),
+                        )
             # Limit which scope are forwarded as is, we don't necessarily have the same ones
             if scope := introspection_response.get("scope"):
                 rewritten_response["scope"] = " ".join(
@@ -368,20 +400,6 @@ class UsersImportView(OAuthLibMixin, View):
             {"error": error, "error_description": description}, status=status
         )
 
-    def _get_client(self, request):
-        """Return the client authenticated by its credentials, None otherwise.
-
-        Same as OAuthLibCore.authenticate_client, which only returns a boolean:
-        the client is needed for its policy.
-        """
-        core = self.get_oauthlib_core()
-        # pylint: disable=protected-access
-        uri, http_method, body, headers = core._extract_params(request)  # noqa: SLF001
-        oauth_request = OauthlibRequest(uri, http_method, body, headers)
-        if not core.server.request_validator.authenticate_client(oauth_request):
-            return None
-        return oauth_request.client
-
     @staticmethod
     def _clean_row(row):
         """Return the pk of a row, with its sub and email only when they are valid."""
@@ -448,7 +466,7 @@ class UsersImportView(OAuthLibMixin, View):
         # request.body cannot be read afterwards. Read it first so an invalid
         # body is a 400.
         body = request.body
-        client = self._get_client(request)
+        client = get_authenticated_client(self.get_oauthlib_core(), request)
         if error_response := self._client_error_response(client):
             return error_response
         application = (

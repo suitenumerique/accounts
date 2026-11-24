@@ -5,11 +5,13 @@ import json
 import logging
 import time
 import uuid
+from datetime import timedelta
 from urllib.parse import urljoin
 
 from django.contrib import auth
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 import pytest
 import requests
@@ -28,6 +30,7 @@ from authentication.factories import IdentityProviderUserFactory
 from oidc_provider.factories import (
     CLIENT_SECRET,
     REDIRECT_URI,
+    ApplicationPolicyFactory,
     SimpleApplicationFactory,
 )
 
@@ -752,6 +755,7 @@ def test_introspect_psa_backend_fallback(responses, settings, client):
     ]
 
     application = SimpleApplicationFactory()
+    ApplicationPolicyFactory(application=application, rewrite_sub=True)
     idp_user = IdentityProviderUserFactory(provider=ProConnect.name)
     responses.post(
         f"{settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT}/introspect/",
@@ -781,6 +785,68 @@ def test_introspect_psa_backend_fallback(responses, settings, client):
 
 
 @pytest.mark.usefixtures("upstream_oidc_mocks")
+def test_introspect_psa_backend_fallback_without_policy(responses, settings, client):
+    """Without policy, the backend's sub is forwarded as is, even for a known user"""
+    settings.OAUTH2_PROVIDER_INTROSPECTION_PSA_BACKEND_FALLBACK = [ProConnect.name]
+
+    application = SimpleApplicationFactory()
+    idp_user = IdentityProviderUserFactory(provider=ProConnect.name)
+    responses.post(
+        f"{settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT}/introspect/",
+        json={"active": True, "sub": idp_user.uid},
+    )
+
+    response = client.post(
+        "/api/v1.0/o/introspect/",
+        {"token": str(uuid.uuid4())},  # Unknown token
+        **_build_basic_auth_headers(application),
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "active": True,
+        "sub": idp_user.uid,
+        "sub_issuer": settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT,
+    }
+
+
+@pytest.mark.usefixtures("upstream_oidc_mocks")
+@pytest.mark.parametrize("rewrite_sub", [True, False])
+def test_introspect_psa_backend_fallback_with_a_bearer_token(
+    responses, settings, client, rewrite_sub
+):
+    """An application calling with a Bearer token gets the sub its policy asks for.
+
+    The application and its policy are found from the Bearer token.
+    """
+    settings.OAUTH2_PROVIDER_INTROSPECTION_PSA_BACKEND_FALLBACK = [ProConnect.name]
+
+    application = SimpleApplicationFactory()
+    ApplicationPolicyFactory(application=application, rewrite_sub=rewrite_sub)
+    access_token = AccessToken.objects.create(
+        user=UserFactory(),
+        application=application,
+        token=str(uuid.uuid4()),
+        scope="introspection",
+        expires=timezone.now() + timedelta(hours=1),
+    )
+    idp_user = IdentityProviderUserFactory(provider=ProConnect.name)
+    responses.post(
+        f"{settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT}/introspect/",
+        json={"active": True, "sub": idp_user.uid},
+    )
+
+    response = client.post(
+        "/api/v1.0/o/introspect/",
+        {"token": str(uuid.uuid4())},  # Unknown token
+        HTTP_AUTHORIZATION=f"Bearer {access_token.token}",
+    )
+    assert response.status_code == 200
+    assert response.json()["sub"] == (
+        idp_user.user.sub if rewrite_sub else idp_user.uid
+    )
+
+
+@pytest.mark.usefixtures("upstream_oidc_mocks")
 def test_introspect_psa_backend_fallback_when_the_sub_is_unknown(
     responses, settings, client, caplog
 ):
@@ -788,12 +854,14 @@ def test_introspect_psa_backend_fallback_when_the_sub_is_unknown(
     settings.OAUTH2_PROVIDER_INTROSPECTION_PSA_BACKEND_FALLBACK = [ProConnect.name]
 
     application = SimpleApplicationFactory()
+    ApplicationPolicyFactory(application=application, rewrite_sub=True)
     upstream_sub = str(uuid.uuid4())
     responses.post(
         f"{settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT}/introspect/",
         json={
             "active": True,
             "sub": upstream_sub,
+            "client_id": "the-upstream-client-id",
         },
     )
 
@@ -809,12 +877,14 @@ def test_introspect_psa_backend_fallback_when_the_sub_is_unknown(
         "active": True,
         "sub": upstream_sub,
         "sub_issuer": settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT,
+        "client_id": "the-upstream-client-id",
     }
     assert (
-        "No accounts user mapped to this pro-connect identity, "
-        "forwarding its sub on token introspection"
+        f"No accounts user mapped to the pro-connect identity {upstream_sub}, "
+        "forwarding its sub on token introspection to the client "
+        f"{application.name} ({application.client_id}), "
+        "introspected token issued to the-upstream-client-id"
     ) in caplog.text
-    assert upstream_sub not in caplog.text
 
 
 @pytest.mark.usefixtures("upstream_oidc_mocks")

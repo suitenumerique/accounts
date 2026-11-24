@@ -118,13 +118,38 @@ Note that the response will be modified according to those rules:
 ```json
 {
    "active": "copied as is",
-   "sub": "changed to match the accounts sub",
+   "sub": "copied as is, or changed to match the accounts sub",
    "sub_issuer": "the issuer of the sub",
    "scope": "filtered against a whitelist",
    "client_id": "copied as is",
    "aud": "copied as is"
 }
 ```
+
+The `sub` is only changed for the applications with the "rewrite the sub" option checked in the admin.
+This translation is transitional: it is checked for the applications which existed when the option was
+added, and unchecked by default for the new ones, which get the upstream `sub`.
+
+When the `sub` is not changed, or when accounts does not know the upstream user, the upstream `sub` is
+forwarded as is.
+
+#### `iss` and `sub_issuer`
+
+The introspection response can hold two issuers:
+
+- `iss` is the issuer of the **token**, as defined by [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662#section-2.2);
+- `sub_issuer` is the issuer of the **`sub`**: the issuer the returned `sub` is meaningful for.
+
+| Token | `sub` returned | `iss` | `sub_issuer` |
+|---|---|---|---|
+| issued by accounts | accounts | accounts | accounts |
+| upstream, `sub` rewritten | accounts | not set | accounts |
+| upstream, `sub` forwarded as is | upstream | not set | upstream |
+
+`iss` is never set for an upstream token: django-lasuite rejects any other `iss` than `OIDC_OP_URL`, the
+accounts issuer.
+
+`sub_issuer` is set whenever the response has a `sub`.
 
 #### lasuite.oidc_resource_server.backend.ResourceServerBackend
 

@@ -30,6 +30,14 @@ class ApplicationPolicy(BaseModel):
         ),
         default=False,
     )
+    rewrite_sub = models.BooleanField(
+        verbose_name=_("rewrite the sub"),
+        help_text=_(
+            "On token introspection, translate the identity provider's sub to the "
+            "accounts' sub."
+        ),
+        default=False,
+    )
 
     class Meta:
         verbose_name = _("application policy")

@@ -10,6 +10,10 @@ and this project adheres to
 
 - ✨(oidc) tell the issuer of the sub on token introspection
 
+### Changed
+
+- ✨(oidc) rewrite the introspected sub only when the app policy asks
+
 ## [v0.8.0] - 2026-12-28
 
 ### Changed

@@ -14,20 +14,29 @@ class ApplicationPolicyInline(admin.StackedInline):
 
     model = ApplicationPolicy
     can_delete = False
-    fields = ("import_users",)
+    fields = ("import_users", "rewrite_sub")
 
 
 class ApplicationAdmin(OAuth2ApplicationAdmin):
     """oauth2_provider's Application admin, with the accounts' policy."""
 
     inlines = [ApplicationPolicyInline]
-    list_display = (*OAuth2ApplicationAdmin.list_display, "import_users")
+    list_display = (
+        *OAuth2ApplicationAdmin.list_display,
+        "import_users",
+        "rewrite_sub",
+    )
     list_select_related = ("user", "accounts_policy")
 
     @admin.display(description=_("import users"), boolean=True)
     def import_users(self, obj):
         """Return whether the application may import its users."""
         return ApplicationPolicy.for_application(obj).import_users
+
+    @admin.display(description=_("rewrite the sub"), boolean=True)
+    def rewrite_sub(self, obj):
+        """Return whether the sub is rewritten on token introspection."""
+        return ApplicationPolicy.for_application(obj).rewrite_sub
 
 
 # Importing oauth2_provider.admin above registered its own Application admin
