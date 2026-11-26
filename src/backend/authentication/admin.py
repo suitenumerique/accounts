@@ -4,6 +4,7 @@ import json
 
 from django.conf import settings
 from django.contrib import admin
+from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
@@ -13,8 +14,9 @@ from social_django.admin import AssociationOption
 from social_django.models import Association
 
 from core.admin import ReadOnlyAdminMixin
+from core.utils.urls import add_query_params
 
-from authentication.models import IdentityProviderUser
+from authentication.models import IdentityProviderUser, SignIn
 
 SECRET_EXTRA_DATA_KEYS = {"access_token", "id_token", "refresh_token"}
 
@@ -87,6 +89,45 @@ class IdentityProviderUserAdmin(
     ordering = ("-updated_at",)
     search_fields = ("uid", "user__email", "user__sub")
     fields = ("user", "provider", "uid", "claims", "created_at", "updated_at")
+
+
+@admin.register(SignIn)
+class SignInAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
+    """Read-only admin of the sign-in history, for support purposes."""
+
+    list_display = ("created_at", "user", "application", "status", "acr", "reason")
+    list_filter = ("status", "application", "acr")
+    list_select_related = ("user", "application")
+    ordering = ("-created_at",)
+    search_fields = ("uid", "user__email", "user__sub")
+    fields = (
+        "created_at",
+        "user",
+        "provider",
+        "uid",
+        "application",
+        "status",
+        "reason",
+        "requested_acr",
+        "acr",
+        "amr",
+    )
+
+    def has_delete_permission(self, request, obj=None):  # pylint: disable=unused-argument
+        """Forbid deleting the history."""
+        return False
+
+
+def sign_ins_link(user) -> str:
+    """Return a link to the sign-in history of a user."""
+    return format_html(
+        '<a href="{}">{}</a>',
+        add_query_params(
+            reverse("admin:authentication_signin_changelist"),
+            {"user__id__exact": user.pk},
+        ),
+        _("See the sign-in history"),
+    )
 
 
 admin.site.unregister(Association)

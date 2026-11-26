@@ -211,10 +211,13 @@ class ProConnectTest(open_id_connect.OpenIdConnectTest, BaseAuthUrlTestMixin):
         params = self.backend.auth_params()
         self.assertEqual(params["acr_values"], "acr1 acr2")
         self.assertEqual(
-            params["claims"],
-            json.dumps(
-                {"id_token": {"acr": {"essential": False, "values": ["acr1", "acr2"]}}}
-            ),
+            json.loads(params["claims"]),
+            {
+                "id_token": {
+                    "amr": {"essential": True},
+                    "acr": {"essential": False, "values": ["acr1", "acr2"]},
+                }
+            },
         )
 
     def test_mfa_acr_values_auth_params(self):
@@ -226,10 +229,13 @@ class ProConnectTest(open_id_connect.OpenIdConnectTest, BaseAuthUrlTestMixin):
         params = self.backend.auth_params()
         self.assertEqual(params["acr_values"], "mfa1 mfa2")
         self.assertEqual(
-            params["claims"],
-            json.dumps(
-                {"id_token": {"acr": {"essential": True, "values": ["mfa1", "mfa2"]}}}
-            ),
+            json.loads(params["claims"]),
+            {
+                "id_token": {
+                    "amr": {"essential": True},
+                    "acr": {"essential": True, "values": ["mfa1", "mfa2"]},
+                }
+            },
         )
 
     def test_mfa_acr_accepted(self):

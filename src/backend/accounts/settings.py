@@ -232,7 +232,7 @@ class Base(AuthenticationSettings, OIDCProviderSettings, Configuration):
         "django.contrib.messages.middleware.MessageMiddleware",
         "dockerflow.django.middleware.DockerflowMiddleware",
         "csp.middleware.CSPMiddleware",
-        "social_django.middleware.SocialAuthExceptionMiddleware",
+        "authentication.social_auth.SignInExceptionMiddleware",
         "posthog.integrations.django.PosthogContextMiddleware",
     ]
 

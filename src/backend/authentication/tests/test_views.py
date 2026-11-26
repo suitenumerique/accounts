@@ -18,6 +18,8 @@ from core.utils.state import set_state
 from core.utils.urls import add_query_params, get_query_params
 
 from authentication.factories import IdentityProviderUserFactory
+from authentication.models import SignIn, SignInStatus
+from oidc_provider.factories import ApplicationFactory
 
 
 @pytest.fixture(name="upstream_oidc_mocks")
@@ -90,6 +92,40 @@ def test_complete_view_redirects_to_login_error_url_on_idp_error(settings, clien
     assertRedirects(
         response, settings.SOCIAL_AUTH_LOGIN_ERROR_URL, fetch_redirect_response=False
     )
+    # No sign-in was started in the session, so nothing is stored.
+    assert not SignIn.objects.exists()
+
+
+@pytest.mark.usefixtures("upstream_oidc_mocks")
+def test_complete_view_stores_failed_sign_in_on_idp_error(settings, client):
+    """An error returned by the IdP on a started sign-in should be stored."""
+    settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.app/login-error/"
+    settings.SOCIAL_AUTH_PRO_CONNECT_MFA_REQUIRED = False
+    settings.SOCIAL_AUTH_PRO_CONNECT_ACR_VALUES = "eidas1"
+    application = ApplicationFactory()
+    client.get(
+        reverse(
+            "authentication:login",
+            query={"next": f"/api/v1.0/o/authorize/?client_id={application.client_id}"},
+        )
+    )
+
+    client.get(
+        reverse(
+            "authentication:social:complete",
+            kwargs={"backend": "pro-connect"},
+            query={"error": "access_denied", "state": "upstream-state"},
+        )
+    )
+
+    sign_in = SignIn.objects.get()
+    assert sign_in.user is None
+    assert sign_in.application == application
+    assert sign_in.status == SignInStatus.FAILURE
+    assert sign_in.requested_acr == ["eidas1"]
+    assert sign_in.acr == ""
+    assert sign_in.amr == []
+    assert sign_in.reason == "Authentication process canceled"
 
 
 @pytest.mark.usefixtures("upstream_oidc_mocks")

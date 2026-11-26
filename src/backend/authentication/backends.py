@@ -15,9 +15,10 @@ from core.utils.urls import add_query_params, get_query_params
 class AuthACRNotAllowed(AuthException):
     """The identity provider authenticated the user with a non requested ACR."""
 
-    def __init__(self, backend, acr, allowed_acr_values):
-        super().__init__(backend, acr)
-        self.acr = acr
+    def __init__(self, backend, id_token, allowed_acr_values):
+        super().__init__(backend, id_token.get("acr"))
+        self.id_token = id_token
+        self.acr = id_token.get("acr")
         self.allowed_acr_values = allowed_acr_values
 
     def __str__(self):
@@ -110,29 +111,30 @@ class ProConnect(OpenIdConnectRPInitiatedLogoutMixin, OpenIdConnectAuth):
         params = super().auth_params(state)
         if login_hint := self.login_hint():
             params.setdefault("login_hint", login_hint)
+        claims = json.loads(params.get("claims") or "{}")
+        id_token_claims = claims.setdefault("id_token", {})
+        # ProConnect only returns the `amr` claim when it is requested.
+        id_token_claims.setdefault("amr", {"essential": True})
         if acr_values := self.acr_values():
             params["acr_values"] = " ".join(acr_values)
-            claims = json.loads(params.get("claims") or "{}")
-            claims.setdefault("id_token", {})
-            claims["id_token"].setdefault(
+            id_token_claims.setdefault(
                 "acr",
                 {
                     "essential": self.mfa_required(),
                     "values": acr_values,
                 },
             )
-            params["claims"] = json.dumps(claims)
+        params["claims"] = json.dumps(claims)
         return params
 
     def validate_claims(self, id_token) -> None:
-        """Also reject ID tokens without an MFA `acr` when MFA is required.
-        """
+        """Also reject ID tokens without an MFA `acr` when MFA is required."""
         super().validate_claims(id_token)
         if not self.mfa_required():
             return
         acr_values = self.acr_values()
         if id_token.get("acr") not in acr_values:
-            raise AuthACRNotAllowed(self, id_token.get("acr"), acr_values)
+            raise AuthACRNotAllowed(self, id_token, acr_values)
 
     def user_data(self, access_token: str, *args, **kwargs):
         """Decode the JWT returned by ProConnect as user info"""

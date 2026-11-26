@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 
 from core import admin as core_admin
 
-from authentication.admin import IdentityProviderUserInline
+from authentication.admin import IdentityProviderUserInline, sign_ins_link
 
 from . import models
 
@@ -91,7 +91,7 @@ class UserAdmin(core_admin.UserAdmin):
                 ),
             },
         ),
-        (_("Audit"), {"fields": ("source", "created_at", "updated_at")}),
+        (_("Audit"), {"fields": ("source", "created_at", "updated_at", "sign_ins")}),
     )
     inlines = (IdentityProviderUserInline,)
     list_display = tuple(
@@ -104,9 +104,14 @@ class UserAdmin(core_admin.UserAdmin):
         "source",
         NotNormalizedEmailFilter,
     )
-    readonly_fields = (*core_admin.UserAdmin.readonly_fields, "source")
+    readonly_fields = (*core_admin.UserAdmin.readonly_fields, "source", "sign_ins")
     search_fields = tuple(
         f
         for f in core_admin.UserAdmin.search_fields
         if f not in USER_FIELDS_NOT_IMPLEMENTED
     )
+
+    @admin.display(description=_("sign-in history"))
+    def sign_ins(self, obj):
+        """Return a link to the user's sign-in history."""
+        return sign_ins_link(obj)

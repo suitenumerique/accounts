@@ -31,6 +31,7 @@ from core.factories import UserFactory
 from core.utils.urls import get_query_params
 
 from authentication.factories import IdentityProviderUserFactory
+from authentication.models import SignIn, SignInStatus
 from oidc_provider.factories import (
     CLIENT_ID,
     CLIENT_SECRET,
@@ -39,6 +40,8 @@ from oidc_provider.factories import (
 )
 from users.imports import match_or_create_product_users
 from users.models import User, UserSource
+
+# pylint: disable=too-many-lines
 
 
 @pytest.fixture(name="upstream_oidc_mocks")
@@ -100,6 +103,8 @@ def test_full_oidc_auth_flow_new_user(responses, settings, client):  # pylint: d
     """
     settings.POSTHOG_KEY = {"id": "posthog-key", "host": "https://posthog.test"}
     settings.SOCIAL_AUTH_PRO_CONNECT_SCOPE = ["roles", "custom"]
+    settings.SOCIAL_AUTH_PRO_CONNECT_MFA_REQUIRED = False
+    settings.SOCIAL_AUTH_PRO_CONNECT_ACR_VALUES = "eidas1"
     SimpleApplicationFactory()
     sub = "test-user-sub-123"
 
@@ -153,6 +158,8 @@ def test_full_oidc_auth_flow_new_user(responses, settings, client):  # pylint: d
                 "iss": "",
                 "aud": "",
                 "email": "testuser@example.com",
+                "acr": "eidas1",
+                "amr": ["pwd"],
             },
         ),
         mock.patch(
@@ -205,6 +212,15 @@ def test_full_oidc_auth_flow_new_user(responses, settings, client):  # pylint: d
         "token_type": "Bearer",
         "usual_name": "User",
     }
+
+    sign_in = SignIn.objects.get()
+    assert sign_in.user == user
+    assert sign_in.application.client_id == CLIENT_ID
+    assert sign_in.uid == sub
+    assert sign_in.status == SignInStatus.SUCCESS
+    assert sign_in.requested_acr == ["eidas1"]
+    assert sign_in.acr == "eidas1"
+    assert sign_in.amr == ["pwd"]
 
     # The events sent to PostHog
     person_properties = {
@@ -1006,9 +1022,7 @@ def test_oidc_auth_flow_mfa_acr(settings, client, mfa_required, token_acr, signe
     settings.SOCIAL_AUTH_PRO_CONNECT_MFA_REQUIRED = mfa_required
     settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.test/login-error/"
     acr_values = (
-        ["eidas0-mfa", "eidas1-mfa", "eidas2", "eidas3"]
-        if mfa_required
-        else ["eidas1"]
+        ["eidas0-mfa", "eidas1-mfa", "eidas2", "eidas3"] if mfa_required else ["eidas1"]
     )
     settings.SOCIAL_AUTH_PRO_CONNECT_MFA_ACR_VALUES = " ".join(acr_values)
     settings.SOCIAL_AUTH_PRO_CONNECT_ACR_VALUES = " ".join(acr_values)
@@ -1018,7 +1032,10 @@ def test_oidc_auth_flow_mfa_acr(settings, client, mfa_required, token_acr, signe
     callback_params = QueryDict(urlparse(oidc_upstream_response.url).query)
     assert callback_params["acr_values"] == " ".join(acr_values)
     assert json.loads(callback_params["claims"]) == {
-        "id_token": {"acr": {"essential": mfa_required, "values": acr_values}}
+        "id_token": {
+            "amr": {"essential": True},
+            "acr": {"essential": mfa_required, "values": acr_values},
+        }
     }
 
     # ---- Step 2: The upstream OIDC provider calls back Accounts ----
@@ -1032,6 +1049,7 @@ def test_oidc_auth_flow_mfa_acr(settings, client, mfa_required, token_acr, signe
         "exp": now + 60,
         "iat": now,
         "nonce": callback_params["nonce"],
+        "amr": ["pwd", "mfa"],
     }
     if token_acr is not None:
         id_token["acr"] = token_acr
@@ -1074,3 +1092,19 @@ def test_oidc_auth_flow_mfa_acr(settings, client, mfa_required, token_acr, signe
         )
         assert auth.SESSION_KEY not in client.session
         assert not User.objects.exists()
+
+    # ---- Step 4: Accounts stores the sign-in ----
+    sign_in = SignIn.objects.get()
+    assert sign_in.user == User.objects.first()
+    assert sign_in.uid == sub
+    assert sign_in.requested_acr == acr_values
+    assert sign_in.acr == (token_acr or "")
+    assert sign_in.amr == ["pwd", "mfa"]
+    if signed_in:
+        assert sign_in.status == SignInStatus.SUCCESS
+        assert sign_in.reason == ""
+    else:
+        assert sign_in.status == SignInStatus.FAILURE
+        assert sign_in.reason == (
+            f"ACR not allowed: {token_acr!r}, expected one of {acr_values!r}"
+        )

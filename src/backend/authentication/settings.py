@@ -61,6 +61,9 @@ class AuthenticationSettings:
         "social_core.pipeline.user.user_details",
         # Capture analytics events once everything was done.
         "authentication.social_auth.capture_events",
+        # Store the sign-in in the history, the middleware stores the failures
+        # (SignInExceptionMiddleware).
+        "authentication.social_auth.record_successful_sign_in",
     )
     SOCIAL_AUTH_DISCONNECT_PIPELINE = (
         # Verifies that the social association can be disconnected from the current

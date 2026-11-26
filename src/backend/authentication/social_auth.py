@@ -2,12 +2,16 @@
 
 from django.conf import settings
 
+from oauth2_provider.models import get_application_model
+from social_core.exceptions import AuthException
+from social_django.middleware import SocialAuthExceptionMiddleware
 from social_django.models import DjangoStorage
 from social_django.strategy import DjangoStrategy
 
 from core.utils import analytics
+from core.utils.urls import get_query_params
 
-from authentication.models import IdentityProviderUser
+from authentication.models import IdentityProviderUser, SignIn, SignInStatus
 from authentication.utils import get_claim_from_identity_providers
 
 
@@ -25,6 +29,56 @@ class AccountsDjangoStorage(DjangoStorage):
     """Custom storage to encrypt the `extra_data` content."""
 
     user = IdentityProviderUser
+
+
+def record_sign_in(backend, status, *, user=None, id_token=None, reason=""):
+    """Store a sign-in attempt with what was requested to and returned by the IdP."""
+    id_token = id_token or {}
+    uid = str(id_token.get("sub") or "")
+    if user is None and uid:
+        identity_provider = IdentityProviderUser.get_social_auth(backend.name, uid)
+        user = identity_provider.user if identity_provider else None
+    # The product's `/authorize` URL is the `next` URL of the sign-in.
+    client_id = get_query_params(backend.strategy.session_get("next") or "").get(
+        "client_id"
+    )
+    return SignIn.objects.create(
+        user=user,
+        provider=backend.name,
+        uid=uid,
+        application=get_application_model().objects.filter(client_id=client_id).first(),
+        requested_acr=backend.acr_values(),
+        acr=id_token.get("acr") or "",
+        amr=id_token.get("amr") or [],
+        status=status,
+        reason=reason,
+    )
+
+
+def record_successful_sign_in(backend, user, *args, **kwargs):  # pylint: disable=unused-argument
+    """Pipeline function to store the successful sign-in."""
+    record_sign_in(backend, SignInStatus.SUCCESS, user=user, id_token=backend.id_token)
+
+
+class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
+    """Store the failed sign-ins before handling the authentication errors."""
+
+    def process_exception(self, request, exception):
+        backend = getattr(request, "backend", None)
+        if (
+            isinstance(exception, AuthException)
+            and backend is not None
+            and request.resolver_match.url_name == "complete"
+            # `{backend}_state` is set in the session when the redirect to the IdP starts.
+            and backend.get_session_state()
+        ):
+            record_sign_in(
+                backend,
+                SignInStatus.FAILURE,
+                id_token=getattr(exception, "id_token", None) or backend.id_token,
+                reason=str(exception),
+            )
+        return super().process_exception(request, exception)
 
 
 def capture_events(

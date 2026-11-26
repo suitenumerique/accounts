@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from oauth2_provider.settings import oauth2_settings
 from social_django.storage import DjangoUserMixin
 
 from core.fields import TypeSafeEncryptedJSONField
@@ -75,3 +76,55 @@ class IdentityProviderUser(BaseModel, DjangoUserMixin):
     @classmethod
     def user_model(cls):
         return cls._meta.get_field("user").remote_field.model
+
+
+class SignInStatus(models.TextChoices):
+    """Enumeration of the sign-in outcomes."""
+
+    SUCCESS = "success", _("Success")
+    FAILURE = "failure", _("Failure")
+
+
+class SignIn(BaseModel):
+    """A sign-in attempt through an identity provider, kept for support purposes."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="sign_ins",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        verbose_name=_("user"),
+    )
+    provider = models.CharField(
+        choices=IdentityProviderName.choices, verbose_name=_("identity provider")
+    )
+    uid = models.CharField(
+        blank=True, default="", verbose_name=_("identity provider user id")
+    )
+    application = models.ForeignKey(
+        oauth2_settings.APPLICATION_MODEL,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name=_("application"),
+    )
+    requested_acr = models.JSONField(
+        default=list, blank=True, verbose_name=_("requested ACR")
+    )
+    acr = models.CharField(blank=True, default="", verbose_name=_("returned ACR"))
+    amr = models.JSONField(default=list, blank=True, verbose_name=_("returned AMR"))
+    status = models.CharField(choices=SignInStatus.choices, verbose_name=_("status"))
+    reason = models.TextField(blank=True, default="", verbose_name=_("reason"))
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "-created_at"]),
+            models.Index(fields=["created_at"]),
+        ]
+        verbose_name = _("sign-in")
+        verbose_name_plural = _("sign-ins")
+
+    def __str__(self):
+        return f"{self.get_status_display()} - {self.created_at} ({self.pk})"

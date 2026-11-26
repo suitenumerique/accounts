@@ -10,6 +10,7 @@ and this project adheres to
 
 - 🚩(auth) require MFA on ProConnect sign-in behind the
   `SOCIAL_AUTH_PRO_CONNECT_MFA_REQUIRED` feature flag
+- ✨(auth) store a sign-in history with the requested and returned ACR and AMR
 
 ## [v0.6.1] - 2026-11-30
 
