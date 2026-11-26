@@ -23,6 +23,11 @@ class AuthenticationSettings:
         None, environ_name="FRONTEND_LOGIN_ERROR_URL", environ_prefix=None
     )
 
+    # Sign-ins older than this are deleted by the `clearsignins` command.
+    SIGN_IN_RETENTION_DAYS = values.PositiveIntegerValue(
+        default=90, environ_prefix=None
+    )
+
     SOCIAL_AUTH_URL_NAMESPACE = "authentication:social"
     SOCIAL_AUTH_JSONFIELD_ENABLED = True
 

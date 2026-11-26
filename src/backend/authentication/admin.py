@@ -114,7 +114,7 @@ class SignInAdmin(ReadOnlyAdminMixin, admin.ModelAdmin):
     )
 
     def has_delete_permission(self, request, obj=None):  # pylint: disable=unused-argument
-        """Forbid deleting the history."""
+        """Forbid deleting the history, it is purged by the `clearsignins` command."""
         return False
 
 
