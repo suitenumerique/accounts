@@ -48,6 +48,13 @@
       "allowedVersions": "<6.0.0"
     },
     {
+      "description": "celery 5.7 requires redis>=6.4.0, kept below 6 above",
+      "groupName": "allowed celery versions",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["celery"],
+      "allowedVersions": "<5.7.0"
+    },
+    {
       "enabled": false,
       "groupName": "ignored python dependencies",
       "matchManagers": ["pep621"],
