@@ -6,6 +6,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [v0.6.1] - 2026-11-30
+
 ### Changed
 
 - 🦺(imports) check the emails are likewise for accounts' sub
@@ -118,7 +120,8 @@ and this project adheres to
 - 🩹(frontend) remove unused language
 - 🩹(frontend) enable trailingSlash to fix static export routes
 
-[unreleased]: https://github.com/suitenumerique/accounts/compare/v0.6.0...main
+[unreleased]: https://github.com/suitenumerique/accounts/compare/v0.6.1...main
+[v0.6.1]: https://github.com/suitenumerique/accounts/compare/v0.6.0...v0.6.1
 [v0.6.0]: https://github.com/suitenumerique/accounts/compare/v0.5.1...v0.6.0
 [v0.5.1]: https://github.com/suitenumerique/accounts/compare/v0.5.0...v0.5.1
 [v0.5.0]: https://github.com/suitenumerique/accounts/compare/v0.4.0...v0.5.0
