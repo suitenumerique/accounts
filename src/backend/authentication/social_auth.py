@@ -72,11 +72,21 @@ class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
             # `{backend}_state` is set in the session when the redirect to the IdP starts.
             and backend.get_session_state()
         ):
-            record_sign_in(
+            sign_in = record_sign_in(
                 backend,
                 SignInStatus.FAILURE,
                 id_token=getattr(exception, "id_token", None) or backend.id_token,
                 reason=str(exception),
+            )
+            analytics.capture_event(
+                "auth:log-in-failed",
+                distinct_id=str(sign_in.user.pk) if sign_in.user else None,
+                properties={
+                    "mfa_required": backend.mfa_required(),
+                    "requested_acr": sign_in.requested_acr,
+                    "acr": sign_in.acr or "missing",
+                    "amr": sign_in.amr or None,
+                },
             )
         return super().process_exception(request, exception)
 
@@ -86,12 +96,14 @@ def capture_events(
     **kwargs,
 ):
     """Pipeline function to capture analytics events."""
-    user, social, is_new, new_association = (
+    backend, user, social, is_new, new_association = (
+        kwargs["backend"],
         kwargs["user"],
         kwargs["social"],
         kwargs["is_new"],
         kwargs["new_association"],
     )
+    id_token = backend.id_token or {}
     analytics.capture_event(
         "identity_provider:data",
         distinct_id=str(user.pk),
@@ -100,6 +112,10 @@ def capture_events(
             "backend_sub": social.uid,
             "backend_roles": social.extra_data.get("roles"),
             "backend_siret": social.extra_data.get("siret"),
+            "mfa_required": backend.mfa_required(),
+            "requested_acr": backend.acr_values(),
+            "acr": id_token.get("acr") or None,
+            "amr": id_token.get("amr") or None,
         },
     )
     if not any([is_new, new_association]):

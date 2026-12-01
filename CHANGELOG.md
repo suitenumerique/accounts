@@ -13,6 +13,8 @@ and this project adheres to
 - ✨(auth) store a sign-in history with the requested and returned ACR and AMR
 - ✨(auth) purge the sign-ins after `SIGN_IN_RETENTION_DAYS` with the new
   `clearsignins` cronjob
+- 📈(analytics) send the ACR and AMR of the sign-ins to PostHog, and the
+  failed sign-ins in the new `auth:log-in-failed` event
 
 ## [v0.6.1] - 2026-11-30
 

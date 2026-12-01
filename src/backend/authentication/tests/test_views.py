@@ -2,6 +2,7 @@
 Tests for authentication views.
 """
 
+from unittest import mock
 from urllib.parse import urljoin, urlparse
 
 from django.urls import reverse
@@ -98,7 +99,8 @@ def test_complete_view_redirects_to_login_error_url_on_idp_error(settings, clien
 
 @pytest.mark.usefixtures("upstream_oidc_mocks")
 def test_complete_view_stores_failed_sign_in_on_idp_error(settings, client):
-    """An error returned by the IdP on a started sign-in should be stored."""
+    """An error returned by the IdP on a started sign-in should be stored and sent."""
+    settings.POSTHOG_KEY = {"id": "posthog-key", "host": "https://posthog.test"}
     settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.app/login-error/"
     settings.SOCIAL_AUTH_PRO_CONNECT_MFA_REQUIRED = False
     settings.SOCIAL_AUTH_PRO_CONNECT_ACR_VALUES = "eidas1"
@@ -110,14 +112,27 @@ def test_complete_view_stores_failed_sign_in_on_idp_error(settings, client):
         )
     )
 
-    client.get(
-        reverse(
-            "authentication:social:complete",
-            kwargs={"backend": "pro-connect"},
-            query={"error": "access_denied", "state": "upstream-state"},
+    with mock.patch("posthog.capture") as posthog_capture_mock:
+        client.get(
+            reverse(
+                "authentication:social:complete",
+                kwargs={"backend": "pro-connect"},
+                query={"error": "access_denied", "state": "upstream-state"},
+            )
         )
-    )
 
+    posthog_capture_mock.assert_called_once_with(
+        "auth:log-in-failed",
+        distinct_id=None,
+        properties={
+            "mfa_required": False,
+            "requested_acr": ["eidas1"],
+            "acr": "missing",
+            "amr": None,
+            "environment": settings.ENVIRONMENT,
+            "release": settings.RELEASE,
+        },
+    )
     sign_in = SignIn.objects.get()
     assert sign_in.user is None
     assert sign_in.application == application

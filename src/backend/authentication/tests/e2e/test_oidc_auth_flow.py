@@ -10,6 +10,7 @@ These tests verify that:
 3. When MFA is required, Accounts asks the upstream OIDC provider for an
    essential `acr` claim, and only signs in users whose ID token `acr` is one
    of the requested MFA values.
+4. The ACR and AMR of a successful or failed sign-in are sent to PostHog.
 """
 
 import json
@@ -50,6 +51,8 @@ def upstream_oidc_mocks_fixture(settings, responses, invalidate_psa_backends_cac
     settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT = "http://upstream-oidc.test"
     settings.SOCIAL_AUTH_PRO_CONNECT_KEY = "accounts-rp"
     settings.SOCIAL_AUTH_PRO_CONNECT_SECRET = "accounts-rp-secret"
+    settings.SOCIAL_AUTH_PRO_CONNECT_MFA_REQUIRED = False
+    settings.SOCIAL_AUTH_PRO_CONNECT_ACR_VALUES = "eidas1"
     settings.LOGIN_REDIRECT_URL = "/"
 
     well_known = {
@@ -241,6 +244,10 @@ def test_full_oidc_auth_flow_new_user(responses, settings, client):  # pylint: d
                 "backend_sub": sub,
                 "backend_roles": ["agent_public", "agent_public_etat"],
                 "backend_siret": "1234567890123",
+                "mfa_required": False,
+                "requested_acr": ["eidas1"],
+                "acr": "eidas1",
+                "amr": ["pwd"],
                 **common_properties,
             },
         ),
@@ -590,6 +597,10 @@ def test_oidc_auth_flow_existing_user_roles_updated(settings, client):
                 "backend_sub": sub,
                 "backend_roles": [],
                 "backend_siret": "1234567890123",
+                "mfa_required": False,
+                "requested_acr": ["eidas1"],
+                "acr": None,
+                "amr": None,
                 **common_properties,
             },
         ),
@@ -691,6 +702,10 @@ def test_oidc_auth_flow_roles_scope_not_requested(settings, client):
                 "backend_sub": sub,
                 "backend_roles": None,
                 "backend_siret": "1234567890123",
+                "mfa_required": False,
+                "requested_acr": ["eidas1"],
+                "acr": None,
+                "amr": None,
                 **common_properties,
             },
         ),
@@ -1108,3 +1123,157 @@ def test_oidc_auth_flow_mfa_acr(settings, client, mfa_required, token_acr, signe
         assert sign_in.reason == (
             f"ACR not allowed: {token_acr!r}, expected one of {acr_values!r}"
         )
+
+
+@pytest.mark.parametrize(
+    "mfa_required, token_claims, existing_identity, expected_event, expected_properties",
+    [
+        pytest.param(
+            False,
+            {"acr": "eidas1", "amr": ["pwd"]},
+            False,
+            "identity_provider:data",
+            {"acr": "eidas1", "amr": ["pwd"]},
+            id="success_without_mfa",
+        ),
+        pytest.param(
+            True,
+            {"acr": "eidas2", "amr": ["pwd", "mfa"]},
+            False,
+            "identity_provider:data",
+            {"acr": "eidas2", "amr": ["pwd", "mfa"]},
+            id="success_with_mfa",
+        ),
+        pytest.param(
+            False,
+            {},
+            False,
+            "identity_provider:data",
+            {"acr": None, "amr": None},
+            id="success_without_acr_nor_amr",
+        ),
+        pytest.param(
+            True,
+            {"acr": "eidas1", "amr": ["pwd"]},
+            False,
+            "auth:log-in-failed",
+            {"acr": "eidas1", "amr": ["pwd"]},
+            id="acr_not_allowed_new_identity",
+        ),
+        pytest.param(
+            True,
+            {"acr": "eidas1", "amr": ["pwd"]},
+            True,
+            "auth:log-in-failed",
+            {"acr": "eidas1", "amr": ["pwd"]},
+            id="acr_not_allowed_existing_identity",
+        ),
+        pytest.param(
+            True,
+            {"amr": ["pwd"]},
+            False,
+            "auth:log-in-failed",
+            {"acr": "missing", "amr": ["pwd"]},
+            id="acr_missing",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("upstream_oidc_mocks")
+# pylint: disable=too-many-arguments,too-many-positional-arguments
+def test_oidc_auth_flow_posthog_acr_amr(  # noqa: PLR0913, PLR0917
+    settings,
+    client,
+    mfa_required,
+    token_claims,
+    existing_identity,
+    expected_event,
+    expected_properties,
+):
+    """
+    Verify the ACR and AMR of a sign-in are sent to PostHog.
+
+    Scenario:
+    1. Accounts redirects the user to the upstream OIDC provider, asking for
+       `eidas1`, or `eidas2 eidas3` when MFA is required.
+    2. The upstream OIDC provider calls back Accounts with an ID token holding
+       the `acr` and `amr` of the scenario.
+    3. Accounts signs the user in, or refuses an `acr` which is not an MFA one.
+
+    Asserts that PostHog receives a single event, `identity_provider:data` on
+    success or `auth:log-in-failed` on failure, but not the other one. The
+    event holds whether MFA was required, the requested ACR, and the returned
+    `acr` and `amr`: `None` when absent on success, `"missing"` for an absent
+    `acr` on failure. A failed sign-in is sent on the user when Accounts knows
+    the ProConnect identity, personless otherwise.
+    """
+    settings.POSTHOG_KEY = {"id": "posthog-key", "host": "https://posthog.test"}
+    settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.test/login-error/"
+    settings.SOCIAL_AUTH_PRO_CONNECT_MFA_REQUIRED = mfa_required
+    settings.SOCIAL_AUTH_PRO_CONNECT_MFA_ACR_VALUES = "eidas2 eidas3"
+    sub = "posthog-user-sub"
+    identity_provider = (
+        IdentityProviderUserFactory(id_key="sub", uid=sub)
+        if existing_identity
+        else None
+    )
+
+    # ---- Step 1: Accounts redirects the user to the upstream OIDC provider ----
+    oidc_upstream_response = client.get(reverse("authentication:login"), follow=False)
+    callback_params = QueryDict(urlparse(oidc_upstream_response.url).query)
+
+    # ---- Step 2: The upstream OIDC provider calls back Accounts ----
+    # Only the signature check is mocked: the claims, `acr` included, are validated.
+    now = int(time.time())
+    id_token = {
+        "iss": settings.SOCIAL_AUTH_PRO_CONNECT_OIDC_ENDPOINT,
+        "sub": sub,
+        "aud": settings.SOCIAL_AUTH_PRO_CONNECT_KEY,
+        "exp": now + 60,
+        "iat": now,
+        "nonce": callback_params["nonce"],
+        **token_claims,
+    }
+    with (
+        mock.patch(
+            "social_core.backends.open_id_connect.OpenIdConnectAuth.decode_and_validate_id_token",
+            return_value=id_token,
+        ),
+        mock.patch(
+            "authentication.backends.ProConnect.user_data",
+            return_value={"sub": sub, "email": "user@example.com"},
+        ),
+        mock.patch("posthog.capture") as posthog_capture_mock,
+    ):
+        client.get(
+            reverse(
+                "authentication:social:complete", kwargs={"backend": "pro-connect"}
+            ),
+            {"code": "upstream-auth-code", "state": callback_params["state"]},
+            follow=False,
+        )
+
+    # ---- Step 3: PostHog receives the sign-in event ----
+    events = {call.args[0]: call.kwargs for call in posthog_capture_mock.call_args_list}
+    unexpected_event = (
+        "auth:log-in-failed"
+        if expected_event == "identity_provider:data"
+        else "identity_provider:data"
+    )
+    assert unexpected_event not in events
+
+    if expected_event == "identity_provider:data":
+        expected_distinct_id = str(User.objects.get().pk)
+    elif existing_identity:
+        expected_distinct_id = str(identity_provider.user.pk)
+    else:
+        expected_distinct_id = None
+    assert events[expected_event]["distinct_id"] == expected_distinct_id
+
+    properties = events[expected_event]["properties"]
+    assert {
+        key: properties[key] for key in ("mfa_required", "requested_acr", "acr", "amr")
+    } == {
+        "mfa_required": mfa_required,
+        "requested_acr": ["eidas2", "eidas3"] if mfa_required else ["eidas1"],
+        **expected_properties,
+    }
