@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>La Gaufre</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 40rem;
+        margin: 3rem auto;
+        padding: 0 1.5rem 5rem;
+        line-height: 1.5;
+        color: #1a1a1a;
+      }
+      pre {
+        background: #f4f4f6;
+        padding: 1rem;
+        overflow: auto;
+      }
+      #gaufre-button {
+        position: fixed;
+        left: 15px;
+        bottom: 15px;
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #69697d;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>La Gaufre</h1>
+    <p>
+      Menu des services de La Suite. Le script est sur
+      <code>http://compte.numerique.gouv.fr/widget/lagaufre.js</code>.
+      Il ne dessine pas le bouton : la page le fournit.
+    </p>
+    <pre><code>&lt;style&gt;
+  #gaufre-button {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #69697d;
+    cursor: pointer;
+  }
+&lt;/style&gt;
+&lt;button type="button" id="gaufre-button" aria-label="Services de LaSuite"&gt;
+  &lt;svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"&gt;
+    &lt;defs&gt;
+      &lt;path id="gaufre-cell" fill="currentColor" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z"/&gt;
+    &lt;/defs&gt;
+    &lt;use href="#gaufre-cell"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(6.5)"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(13)"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(0 6.5)"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(6.5 6.5)"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(13 6.5)"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(0 13)"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(6.5 13)"/&gt;
+    &lt;use href="#gaufre-cell" transform="translate(13 13)"/&gt;
+  &lt;/svg&gt;
+&lt;/button&gt;
+&lt;script src="http://compte.numerique.gouv.fr/widget/lagaufre.js" async&gt;&lt;/script&gt;
+&lt;script&gt;
+  window._lasuite_widget = window._lasuite_widget || [];
+  window._lasuite_widget.push(["lagaufre", "init", {
+    buttonElement: document.querySelector("#gaufre-button"),
+    locale: "fr",
+    theme: "dsfr-light", // dsfr-light, dsfr-dark, light, dark
+  }]);
+&lt;/script&gt;</code></pre>
+    <p>
+      Un clic ouvre le panneau à côté du bouton.
+      <code>locale</code> vaut <code>fr</code>, <code>en</code>, <code>de</code> ou <code>nl</code>.
+      <code>inherit</code> reprend le thème de la page sur Cunningham.
+      Sans <code>data</code> ni <code>api</code>, la liste vient de <code>config.ts</code>.
+    </p>
+
+    <button type="button" id="gaufre-button" aria-label="Services de la Suite numérique">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <path fill="currentColor" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(6.5)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(13)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(0 6.5)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(6.5 6.5)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(13 6.5)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(0 13)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(6.5 13)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+        <path fill="currentColor" transform="translate(13 13)" d="M2.796.5c.469 0 .704 0 .892.064.351.12.627.397.748.748.064.188.064.423.064.892v.592c0 .469 0 .704-.064.892-.12.351-.397.627-.748.748-.188.064-.423.064-.892.064h-.592c-.469 0-.704 0-.892-.064a1.2 1.2 0 0 1-.748-.748C.5 3.5.5 3.265.5 2.796v-.592c0-.469 0-.704.064-.892.12-.351.397-.627.748-.748C1.5.5 1.735.5 2.204.5z" />
+      </svg>
+    </button>
+    <script src="/widgets/lagaufre.js" async></script>
+    <script>
+      window._lasuite_widget = window._lasuite_widget || [];
+      window._lasuite_widget.push(["lagaufre", "init", {
+        buttonElement: document.querySelector("#gaufre-button"),
+        theme: "dsfr-light",
+      }]);
+    </script>
+  </body>
+</html>

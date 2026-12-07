@@ -16,6 +16,7 @@ next-env.d.ts
 
 # production
 /build
+/public/widgets/
 
 # misc
 .DS_Store
