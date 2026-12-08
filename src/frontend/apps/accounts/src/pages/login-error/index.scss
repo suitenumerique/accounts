@@ -53,6 +53,18 @@
   height: 160px;
 }
 
+.login-error-page__illustration-image--dark {
+  display: none;
+}
+
+.cunningham-theme--dsfr-dark .login-error-page__illustration-image--light {
+  display: none;
+}
+
+.cunningham-theme--dsfr-dark .login-error-page__illustration-image--dark {
+  display: block;
+}
+
 .login-error-page__actions {
   display: flex;
   width: 100%;

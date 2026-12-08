@@ -37,8 +37,15 @@ export default function LoginPage() {
           >
             <div className="login-page__illustration" aria-hidden="true">
               <img
-                className="login-page__illustration-image"
+                className="login-page__illustration-image login-page__illustration-image--light"
                 src="/assets/union.svg"
+                alt=""
+                width="160"
+                height="160"
+              />
+              <img
+                className="login-page__illustration-image login-page__illustration-image--dark"
+                src="/assets/union-dsfr-dark.svg"
                 alt=""
                 width="160"
                 height="160"
