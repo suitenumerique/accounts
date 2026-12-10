@@ -129,6 +129,39 @@ class RPInitiatedLogoutView(OAuth2RPInitiatedLogoutView):
         )
 
 
+def introspect_with_psa_backend(backend, token_value):
+    """Introspect a token with the identity provider of a Python Social Auth backend.
+
+    Return the introspection response, or None when the backend has no introspection
+    endpoint or when the identity provider answers with an HTTP error.
+    """
+    introspection_url = backend.get_setting_config(
+        "INTROSPECTION_URL", "introspection_endpoint", ""
+    )
+    if not introspection_url:
+        return None
+
+    client_id, client_secret = backend.get_key_and_secret()
+    response = requests.post(
+        introspection_url,
+        data={
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "token": token_value,
+        },
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        timeout=5,
+    )
+    try:
+        response.raise_for_status()
+    except requests.HTTPError:
+        return None
+    return response.json()
+
+
 @method_decorator(csrf_exempt, name="dispatch")
 @method_decorator(login_not_required, name="dispatch")
 class IntrospectTokenView(ClientProtectedScopedResourceView):
@@ -203,68 +236,45 @@ class IntrospectTokenView(ClientProtectedScopedResourceView):
             backend = social_django.utils.load_strategy(self.request).get_backend(
                 backend_name
             )
-            introspection_url = backend.get_setting_config(
-                "INTROSPECTION_URL", "introspection_endpoint", ""
-            )
-            if not introspection_url:
+            introspection_response = introspect_with_psa_backend(backend, token_value)
+            if introspection_response is None:
                 continue
+            if introspection_response.get("active") is not True:
+                return self.INACTIVE_RESPONSE
 
-            client_id, client_secret = backend.get_key_and_secret()
-            response = requests.post(
-                introspection_url,
-                data={
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                    "token": token_value,
-                },
-                headers={
-                    "Content-Type": "application/x-www-form-urlencoded",
-                    "Accept": "application/json",
-                },
-                timeout=5,
-            )
-            try:
-                response.raise_for_status()
-            except requests.HTTPError:
-                continue
-            else:
-                introspection_response = response.json()
-                if introspection_response.get("active") is not True:
-                    return self.INACTIVE_RESPONSE
-
-                # Copy some values as is:
-                #  - `active` will should be true
-                #  - `client_id` and `aud` can be used to limit access or permissions
-                rewritten_response = {
-                    k: v
-                    for k, v in introspection_response.items()
-                    if k in {"active", "client_id", "aud"}
-                }
-                # Translate the backend's sub to the accounts' sub. When the user never
-                # logged in through accounts, resource servers may still know them by the
-                # backend's sub, so forward it as is rather than leaving them unidentified.
-                if subject := introspection_response.get("sub"):
-                    if social_auth := IdentityProviderUser.get_social_auth(
-                        provider=backend.name, uid=subject
-                    ):
-                        rewritten_response["sub"] = social_auth.user.sub
-                    else:
-                        # Do not log the sub: it identifies a person.
-                        logger.warning(
-                            "No accounts user mapped to this %s identity, "
-                            "forwarding its sub on token introspection",
-                            backend.name,
-                        )
-                        rewritten_response["sub"] = subject
-                # Limit which scope are forwarded as is, we don't necessarily have the same ones
-                if scope := introspection_response.get("scope"):
-                    rewritten_response["scope"] = " ".join(
-                        s
-                        for s in scope.split(" ")
-                        if s
-                        in settings.OAUTH2_PROVIDER_INTROSPECTION_PSA_BACKEND_FALLBACK_PASSTHROUGH_SCOPES  # pylint: disable=line-too-long
+            # Copy some values as is:
+            #  - `active` will should be true
+            #  - `client_id` and `aud` can be used to limit access or permissions
+            rewritten_response = {
+                k: v
+                for k, v in introspection_response.items()
+                if k in {"active", "client_id", "aud"}
+            }
+            # Translate the backend's sub to the accounts' sub. When the user never
+            # logged in through accounts, resource servers may still know them by the
+            # backend's sub, so forward it as is rather than leaving them unidentified.
+            if subject := introspection_response.get("sub"):
+                if social_auth := IdentityProviderUser.get_social_auth(
+                    provider=backend.name, uid=subject
+                ):
+                    rewritten_response["sub"] = social_auth.user.sub
+                else:
+                    # Do not log the sub: it identifies a person.
+                    logger.warning(
+                        "No accounts user mapped to this %s identity, "
+                        "forwarding its sub on token introspection",
+                        backend.name,
                     )
-                return JsonResponse(rewritten_response)
+                    rewritten_response["sub"] = subject
+            # Limit which scope are forwarded as is, we don't necessarily have the same ones
+            if scope := introspection_response.get("scope"):
+                rewritten_response["scope"] = " ".join(
+                    s
+                    for s in scope.split(" ")
+                    if s
+                    in settings.OAUTH2_PROVIDER_INTROSPECTION_PSA_BACKEND_FALLBACK_PASSTHROUGH_SCOPES  # pylint: disable=line-too-long
+                )
+            return JsonResponse(rewritten_response)
 
         return None
 
