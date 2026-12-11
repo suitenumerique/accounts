@@ -1,0 +1,139 @@
+#wrapper {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  width: 272px;
+  max-width: calc(100vw - 16px);
+  max-height: 272px;
+  z-index: 1000000;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--c--contextuals--background--surface--primary);
+  color: var(--c--contextuals--content--semantic--neutral--primary);
+  border: 1px solid var(--c--contextuals--border--surface--primary);
+  border-radius: 8px;
+  box-shadow: 0 0 6px var(--c--globals--colors--black-100);
+  font-family: var(--c--globals--font--families--base);
+  font-size: var(--c--globals--font--sizes--sm);
+  line-height: 1.4;
+  text-align: left;
+}
+
+#wrapper:focus {
+  outline: none;
+}
+
+#wrapper:focus-visible {
+  outline: 2px solid var(--c--contextuals--content--semantic--brand--primary);
+  outline-offset: -2px;
+}
+
+button,
+a {
+  font-family: inherit;
+}
+
+#content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: color-mix(in srgb, var(--c--globals--colors--gray-200) 55%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+.loading,
+.error {
+  padding: var(--c--globals--spacings--base);
+  text-align: center;
+}
+
+.services-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--c--globals--spacings--sm);
+  justify-items: center;
+  margin: 0;
+  padding: var(--c--globals--spacings--base);
+  list-style: none;
+}
+
+.service-card {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  text-align: center;
+}
+
+.service-card:hover {
+  border-radius: var(--c--components--button--border-radius);
+  background: var(--c--contextuals--background--semantic--neutral--tertiary);
+}
+
+.service-card a {
+  display: block;
+  padding: var(--c--globals--spacings--xs) 0;
+  border-radius: var(--c--components--button--border-radius);
+  color: inherit;
+  text-decoration: none;
+}
+
+.service-card a:focus-visible {
+  outline: 2px solid var(--c--contextuals--content--semantic--brand--primary);
+}
+
+.gaufre__logo,
+.service-logo {
+  display: block;
+  width: 38px;
+  height: 38px;
+  margin: auto;
+}
+
+.service-name {
+  padding-top: var(--c--globals--spacings--3xs);
+  color: var(--c--contextuals--content--logo1);
+  font-size: var(--c--globals--font--sizes--xs);
+  font-weight: var(--c--globals--font--weights--bold);
+  line-height: 1.2;
+}
+
+.maturity-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--c--contextuals--background--semantic--neutral--tertiary);
+  font-size: 9px;
+}
+
+#footer-brand {
+  padding: var(--c--globals--spacings--xxs) var(--c--globals--spacings--base);
+  background-color: var(--c--contextuals--background--surface--tertiary);
+  border-top: 1px solid var(--c--contextuals--border--surface--primary);
+  text-align: center;
+}
+
+.brand-link {
+  display: inline-block;
+  border-radius: 4px;
+}
+
+.brand-link:focus {
+  outline: none;
+}
+
+.brand-link:focus-visible {
+  outline: 2px solid var(--c--contextuals--content--semantic--brand--primary);
+  outline-offset: 2px;
+}
+
+.gaufre__brand {
+  display: block;
+  width: 139px;
+  height: 40px;
+}
+
+.gaufre__brand-text {
+  fill: var(--c--contextuals--content--semantic--neutral--primary);
+}
