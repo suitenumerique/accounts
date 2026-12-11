@@ -2,12 +2,21 @@
 
 from unittest import mock
 
+import pytest
 from social_django.middleware import SocialAuthExceptionMiddleware
+
+from core.factories import UserFactory
 
 from authentication.backends import AuthACRNotAllowed
 from authentication.factories import IdentityProviderUserFactory
 from authentication.models import SignInStatus
-from authentication.social_auth import SignInExceptionMiddleware, record_sign_in
+from authentication.social_auth import (
+    EmailAlreadyUsed,
+    SignInExceptionMiddleware,
+    ensure_unique_email,
+    record_sign_in,
+)
+from users.models import User
 
 
 def test_record_sign_in_failure_finds_the_user_by_sub():
@@ -65,3 +74,34 @@ def test_sign_in_exception_middleware_captures_failed_sign_in_of_known_user(sett
             "release": settings.RELEASE,
         },
     )
+
+
+@pytest.mark.parametrize(
+    "given_user, email, refused",
+    [
+        pytest.param("jane", "jane@example.com", False, id="own_email"),
+        pytest.param("jane", "free@example.com", False, id="free_email"),
+        pytest.param("jane", "john@example.com", True, id="email_of_another_user"),
+        pytest.param("jane", "inactive@example.com", True, id="email_of_inactive_user"),
+        pytest.param(None, "free@example.com", False, id="no_user_free_email"),
+        pytest.param(None, "john@example.com", True, id="no_user_email_of_a_user"),
+        pytest.param("jane", None, False, id="no_email"),
+    ],
+)
+def test_ensure_unique_email(given_user, email, refused):
+    """The sign-in should be refused when the email belongs to another user than the
+    given one, inactive users included."""
+    users = {
+        "jane": UserFactory(email="jane@example.com"),
+        "john": UserFactory(email="john@example.com"),
+        "inactive": UserFactory(email="inactive@example.com", is_active=False),
+    }
+    user = users.get(given_user)
+
+    if refused:
+        with pytest.raises(EmailAlreadyUsed) as error:
+            ensure_unique_email(mock.Mock(), {"email": email}, user=user)
+        other_user = User.objects.get(email=email)
+        assert str(error.value) == f"Email of another user: {other_user.pk}"
+    else:
+        assert ensure_unique_email(mock.Mock(), {"email": email}, user=user) is None
