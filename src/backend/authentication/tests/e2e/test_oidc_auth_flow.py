@@ -19,7 +19,7 @@ import time
 from unittest import mock
 from urllib.parse import urljoin, urlparse
 
-from django.contrib import auth
+from django.contrib import auth, messages
 from django.http import QueryDict
 from django.urls import reverse
 
@@ -1008,6 +1008,96 @@ def test_oidc_auth_flow_imported_user_first_login(client):
     identity = user.identity_providers.get()
     assert identity.uid == "imported-sub"
     assert identity.extra_data["siret"] == "12345678900011"
+
+
+@pytest.mark.parametrize(
+    "known_identity, other_user_active",
+    [
+        pytest.param(True, True, id="email_changed_to_another_user_email"),
+        pytest.param(False, False, id="new_identity_with_inactive_user_email"),
+    ],
+)
+@pytest.mark.usefixtures("upstream_oidc_mocks")
+def test_oidc_auth_flow_email_of_another_user(
+    settings, client, known_identity, other_user_active
+):
+    """
+    Verify Accounts refuses a sign-in whose email belongs to another user.
+
+    Scenario:
+    1. Another user owns `taken@example.com`. A known identity of a user signed in
+       with a former email, or the identity is unknown and the other user inactive.
+    2. Accounts redirects the user to the upstream OIDC provider.
+    3. The upstream OIDC provider calls back Accounts with `taken@example.com`.
+    4. Accounts redirects to the error page instead of failing on the email
+       uniqueness, and stores the failed sign-in with the other user.
+    """
+    settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.test/login-error/"
+    other_user = UserFactory(email="taken@example.com", is_active=other_user_active)
+    sub = "conflicting-sub"
+    user = (
+        IdentityProviderUserFactory(
+            id_key="sub", uid=sub, user__email="former@example.com"
+        ).user
+        if known_identity
+        else None
+    )
+
+    oidc_upstream_response = client.get(reverse("authentication:login"), follow=False)
+    callback_params = QueryDict(urlparse(oidc_upstream_response.url).query)
+
+    with (
+        mock.patch(
+            "social_core.backends.open_id_connect.OpenIdConnectAuth.validate_and_return_id_token",
+            return_value={
+                "sub": sub,
+                "iss": "",
+                "aud": "",
+                "email": "Taken@example.com",
+            },
+        ),
+        mock.patch(
+            "authentication.backends.ProConnect.user_data",
+            return_value={
+                "sub": sub,
+                "email": "Taken@example.com",
+                "given_name": "Test",
+                "usual_name": "User",
+            },
+        ),
+    ):
+        callback_response = client.get(
+            reverse(
+                "authentication:social:complete", kwargs={"backend": "pro-connect"}
+            ),
+            {"code": "upstream-auth-code", "state": callback_params["state"]},
+            follow=False,
+        )
+
+    assertRedirects(
+        callback_response,
+        settings.SOCIAL_AUTH_LOGIN_ERROR_URL,
+        fetch_redirect_response=False,
+    )
+    assert auth.SESSION_KEY not in client.session
+    if known_identity:
+        user.refresh_from_db()
+        assert user.email == "former@example.com"
+        assert User.objects.count() == 2
+    else:
+        assert User.objects.get() == other_user
+
+    sign_in = SignIn.objects.get()
+    assert sign_in.user == user
+    assert sign_in.uid == sub
+    assert sign_in.status == SignInStatus.FAILURE
+    assert sign_in.reason == f"Email of another user: {other_user.pk}"
+
+    # The user's message does not expose the other user's pk.
+    assert [
+        message.message
+        for message in messages.get_messages(callback_response.wsgi_request)
+    ] == ["This email address is already used by another account."]
 
 
 @pytest.mark.parametrize(
