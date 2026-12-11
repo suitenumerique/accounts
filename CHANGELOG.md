@@ -10,6 +10,11 @@ and this project adheres to
 
 -  💄(frontend) update background login page for dsfr-dark theme 
 
+### Fixed
+
+- 🐛(auth) refuse the sign-in when the email belongs to another user, instead
+  of a 500 error
+
 ## [v0.7.0] - 2026-12-02
 
 ### Added
