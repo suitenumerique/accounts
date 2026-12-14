@@ -1,6 +1,7 @@
 """Tests for the transfer of an identity provider user in the Django admin."""
 
 from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 import pytest
@@ -18,6 +19,33 @@ def _transfer_url(identity):
     return reverse(
         "admin:authentication_identityprovideruser_transfer", args=[identity.pk]
     )
+
+
+def _staff_user(*codenames):
+    """Return a staff user with the given permissions only."""
+    user = UserFactory(is_staff=True)
+    user.user_permissions.add(*Permission.objects.filter(codename__in=codenames))
+    return user
+
+
+def _transfer_steps(identity, target):
+    """Return the requests of the transfer steps: the form, the preview and the
+    confirmation."""
+    url = _transfer_url(identity)
+    return {
+        "form": ("get", url, {}),
+        "preview": ("post", url, {"to_user": target.email, "reason": "ticket"}),
+        "confirm": (
+            "post",
+            url,
+            {
+                "to_user": target.pk,
+                "from_user": identity.user_id,
+                "reason": "ticket",
+                "confirm": "1",
+            },
+        ),
+    }
 
 
 def test_admin_identities_transfer_first_page_displays_the_form(client):
@@ -142,9 +170,15 @@ def test_admin_identities_transfer_page_shows_the_form_errors(
     assert not IdentityTransfer.objects.exists()
 
 
-def test_admin_identities_transfer_confirms(client):
-    """Confirming should transfer the identity and redirect to the target's identities."""
-    admin_user = UserFactory(is_staff=True, is_superuser=True)
+@pytest.mark.parametrize("profile", ["superuser", "granted_staff"])
+def test_admin_identities_transfer_confirms(client, profile):
+    """Confirming should transfer the identity and redirect to the target's identities,
+    for a superuser as for a staff user granted the transfer permission."""
+    admin_user = (
+        UserFactory(is_staff=True, is_superuser=True)
+        if profile == "superuser"
+        else _staff_user("view_identityprovideruser", "transfer_identity")
+    )
     client.force_login(admin_user)
     identity = IdentityProviderUserFactory()
     from_user = identity.user
@@ -210,6 +244,68 @@ def test_admin_identities_transfer_confirms(client):
         f"The identity {identity.pk} has been transferred from the user "
         f"{from_user.pk} to the user {target.pk} (identity transfer {transfer.pk})."
     }
+
+
+@pytest.mark.parametrize("step", ["form", "preview", "confirm"])
+def test_admin_identities_transfer_requires_the_permission(client, step):
+    """A staff user allowed to view and change the identities, but without the
+    transfer permission, should be refused at every step, and nothing transferred."""
+    client.force_login(
+        _staff_user("view_identityprovideruser", "change_identityprovideruser")
+    )
+    identity = IdentityProviderUserFactory()
+    from_user = identity.user
+    target = UserFactory(email="target@example.com")
+    method, url, data = _transfer_steps(identity, target)[step]
+
+    response = getattr(client, method)(url, data)
+
+    assert response.status_code == 403
+    identity.refresh_from_db()
+    assert identity.user == from_user
+    assert not IdentityTransfer.objects.exists()
+    assert not LogEntry.objects.exists()
+
+
+@pytest.mark.parametrize("step", ["form", "preview", "confirm"])
+def test_admin_identities_transfer_requires_the_view_permission(client, step):
+    """The transfer permission alone should not show the identity and its claims:
+    a staff user who can't view the identities is refused at every step."""
+    client.force_login(_staff_user("transfer_identity"))
+    identity = IdentityProviderUserFactory()
+    from_user = identity.user
+    target = UserFactory(email="target@example.com")
+    method, url, data = _transfer_steps(identity, target)[step]
+
+    response = getattr(client, method)(url, data)
+
+    assert response.status_code == 403
+    identity.refresh_from_db()
+    assert identity.user == from_user
+    assert not IdentityTransfer.objects.exists()
+
+
+@pytest.mark.parametrize("logged_in", [False, True], ids=["anonymous", "not_staff"])
+def test_admin_identities_transfer_requires_a_staff_user(client, logged_in):
+    """The transfer permission alone should not transfer: a user who is not staff, or
+    not logged in, is sent to the admin login. The admin site guards every step:
+    the confirmation, which transfers, is enough to test."""
+    if logged_in:
+        user = UserFactory(is_staff=False)
+        user.user_permissions.add(Permission.objects.get(codename="transfer_identity"))
+        client.force_login(user)
+    identity = IdentityProviderUserFactory()
+    from_user = identity.user
+    target = UserFactory(email="target@example.com")
+    _method, url, data = _transfer_steps(identity, target)["confirm"]
+
+    response = client.post(url, data)
+
+    assert response.status_code == 302
+    assert response.url.startswith(reverse("admin:login"))
+    identity.refresh_from_db()
+    assert identity.user == from_user
+    assert not IdentityTransfer.objects.exists()
 
 
 def test_admin_identities_transfer_confirm_refuses_the_email(client):
@@ -317,3 +413,22 @@ def test_admin_identities_transfer_confirm_refuses_another_former_user(client):
     identity.refresh_from_db()
     assert identity.user == other_user
     assert not IdentityTransfer.objects.exists()
+
+
+@pytest.mark.parametrize("granted", [False, True], ids=["without", "with"])
+def test_admin_identities_change_page_shows_the_transfer_button(client, granted):
+    """The identity page links to the transfer page only for the users allowed to
+    transfer."""
+    client.force_login(
+        _staff_user(
+            "view_identityprovideruser", *(["transfer_identity"] if granted else [])
+        )
+    )
+    identity = IdentityProviderUserFactory()
+
+    response = client.get(
+        reverse("admin:authentication_identityprovideruser_change", args=[identity.pk])
+    )
+
+    assert response.status_code == 200
+    assert (_transfer_url(identity) in response.content.decode()) is granted

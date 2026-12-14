@@ -2,10 +2,12 @@
 {% load i18n admin_urls %}
 
 {% block object-tools-items %}
+{% if perms.authentication.transfer_identity %}
 <li>
   <a href="{% url opts|admin_urlname:'transfer' original.pk %}">
     {% translate "Transfer to another user" %}
   </a>
 </li>
+{% endif %}
 {{ block.super }}
 {% endblock %}

@@ -8,6 +8,7 @@ from django.contrib import admin, messages
 from django.contrib.admin import helpers
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.admin.utils import unquote
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -128,6 +129,13 @@ class IdentityProviderUserAdmin(
         resubmits the target and the former users by pk, which pins them
         between the preview and the confirmation.
         """
+        # The pages show the identity and its claims: the transfer permission does
+        # not grant seeing them.
+        if not (
+            self.has_view_permission(request)
+            and request.user.has_perm("authentication.transfer_identity")
+        ):
+            raise PermissionDenied
         identity = self.get_object(request, unquote(object_id))
         changelist_url = reverse("admin:authentication_identityprovideruser_changelist")
         if identity is None:

@@ -45,6 +45,12 @@ class IdentityProviderUser(BaseModel, DjangoUserMixin):
                 condition=~models.Q(uid=""), name="identity_provider_uid_required"
             ),
         ]
+        permissions = [
+            (
+                "transfer_identity",
+                "Can transfer an identity to another user, to resolve an email conflict",
+            )
+        ]
 
     def __str__(self):
         return f"{self.get_provider_display()} - {self.uid}"
