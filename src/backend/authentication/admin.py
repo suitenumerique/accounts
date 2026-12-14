@@ -1,10 +1,16 @@
 """Admin classes and registrations for the authentication app."""
 
 import json
+from logging import getLogger
 
 from django.conf import settings
-from django.contrib import admin
-from django.urls import reverse
+from django.contrib import admin, messages
+from django.contrib.admin import helpers
+from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.admin.utils import unquote
+from django.http import HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
@@ -17,6 +23,15 @@ from core.admin import ReadOnlyAdminMixin
 from core.utils.urls import add_query_params
 
 from authentication.models import IdentityProviderUser, SignIn
+from users.models import User
+from users.transfer import (
+    TransferConfirmForm,
+    TransferError,
+    TransferForm,
+    transfer_identity,
+)
+
+logger = getLogger(__name__)
 
 SECRET_EXTRA_DATA_KEYS = {"access_token", "id_token", "refresh_token"}
 
@@ -89,6 +104,183 @@ class IdentityProviderUserAdmin(
     ordering = ("-updated_at",)
     search_fields = ("uid", "user__email", "user__sub")
     fields = ("user", "provider", "uid", "claims", "created_at", "updated_at")
+    change_form_template = "admin/authentication/identityprovideruser/change_form.html"
+
+    def get_urls(self):
+        """Add the transfer page of an identity provider user."""
+        urls = super().get_urls()
+        return [
+            path(
+                "<path:object_id>/transfer/",
+                self.admin_site.admin_view(self.transfer_view),
+                name="authentication_identityprovideruser_transfer",
+            ),
+            *urls,
+        ]
+
+    def transfer_view(self, request, object_id):
+        """Ask for the target user, show the confirmation, then transfer.
+
+        Step 1: load the identity.
+        Step 2: the target selection form. On a valid POST, show the
+        confirmation page.
+        Step 3: on POST with `confirm`, transfer. The confirmation page
+        resubmits the target and the former users by pk, which pins them
+        between the preview and the confirmation.
+        """
+        identity = self.get_object(request, unquote(object_id))
+        changelist_url = reverse("admin:authentication_identityprovideruser_changelist")
+        if identity is None:
+            self.message_user(request, _("Unknown identity."), messages.ERROR)
+            return HttpResponseRedirect(changelist_url)
+
+        # Step 3, a POST with `confirm` comes from the confirmation page and must not
+        # go through the selection form.
+        if request.method == "POST" and "confirm" in request.POST:
+            confirm_form = TransferConfirmForm(request.POST, identity=identity)
+            if confirm_form.is_valid():
+                try:
+                    transfer = transfer_identity(
+                        identity,
+                        confirm_form.cleaned_data["to_user"],
+                        from_user_pk=confirm_form.cleaned_data["from_user"],
+                        author=request.user,
+                        reason=confirm_form.cleaned_data["reason"],
+                    )
+                except TransferError as error:
+                    logger.warning(
+                        "Transfer of the identity %s refused: %s", identity.pk, error
+                    )
+                    form = TransferForm.refused(
+                        identity, confirm_form.cleaned_data["reason"], [str(error)]
+                    )
+                else:
+                    message = _(
+                        "The identity %(identity)s has been transferred "
+                        "from %(from_user)s to %(to_user)s."
+                    ) % {
+                        "identity": identity,
+                        "from_user": transfer.from_user.email,
+                        "to_user": transfer.to_user.email,
+                    }
+                    # The admin histories only name the objects by their pk,
+                    # and the `IdentityTransfer` record holds the details.
+                    log_message = _(
+                        "The identity %(identity)s has been transferred from the "
+                        "user %(from_user)s to the user %(to_user)s (identity "
+                        "transfer %(transfer)s)."
+                    ) % {
+                        "identity": identity.pk,
+                        "from_user": transfer.from_user.pk,
+                        "to_user": transfer.to_user.pk,
+                        "transfer": transfer.pk,
+                    }
+                    # Trace the transfer in the admin histories of the
+                    # identity and of both users.
+                    self.log_change(request, identity, log_message)
+                    LogEntry.objects.log_actions(
+                        user_id=request.user.pk,
+                        queryset=User.objects.filter(
+                            pk__in=[transfer.from_user.pk, transfer.to_user.pk]
+                        ),
+                        action_flag=CHANGE,
+                        change_message=log_message,
+                    )
+                    self.message_user(request, message, messages.SUCCESS)
+                    return HttpResponseRedirect(
+                        add_query_params(
+                            changelist_url,
+                            {
+                                # The lookup filters the list, and `q` shows the
+                                # target user in the search input, so the filtered
+                                # results are understandable at a glance.
+                                "user__id__exact": transfer.to_user.pk,
+                                "q": transfer.to_user.email,
+                            },
+                        )
+                    )
+            else:
+                # Back to the target selection, with the confirmation errors.
+                form = TransferForm.refused(
+                    identity,
+                    request.POST.get("reason", ""),
+                    [
+                        error
+                        for errors in confirm_form.errors.values()
+                        for error in errors
+                    ],
+                )
+        else:
+            # Step 2: the target selection form.
+            form = TransferForm(
+                request.POST if request.method == "POST" else None, identity=identity
+            )
+
+        if form.is_valid():
+            # Step 2 (valid selection): the confirmation page with the two users.
+            target = form.cleaned_data["to_user"]
+            return self._transfer_response(
+                request,
+                "admin/authentication/identityprovideruser/transfer_confirm.html",
+                identity,
+                form,
+                title=_("Confirm the transfer"),
+                # Resubmitted in hidden fields by the confirmation.
+                confirm_form=TransferConfirmForm(
+                    initial={
+                        "to_user": target.pk,
+                        "from_user": identity.user_id,
+                        "reason": form.cleaned_data["reason"],
+                    },
+                    identity=identity,
+                ),
+                target=target,
+                # The identities of the target user for the same provider
+                # are not a problem, but the support should know them.
+                same_provider_identities=target.identity_providers.filter(
+                    provider=identity.provider
+                ),
+                # Number of identities the former user keeps after the
+                # transfer, i.e. without the transferred one.
+                from_user_remaining_identities=identity.user.identity_providers.exclude(
+                    pk=identity.pk
+                ).count(),
+                # Number of identities the target user has after the
+                # transfer: its own plus the transferred one.
+                to_user_total_identities=target.identity_providers.count() + 1,
+            )
+
+        return self._transfer_response(
+            request,
+            "admin/authentication/identityprovideruser/transfer_form.html",
+            identity,
+            form,
+            title=_("Transfer to another user"),
+            # Rendered by the admin's own fieldset template.
+            adminform=helpers.AdminForm(
+                form,
+                [(_("Target user"), {"fields": ["to_user", "reason"]})],
+                {},
+                model_admin=self,
+            ),
+        )
+
+    def _transfer_response(self, request, template, identity, form, **context):
+        """Render a transfer page of an identity, with the context they share."""
+        return TemplateResponse(
+            request,
+            template,
+            {
+                **self.admin_site.each_context(request),
+                "opts": self.opts,
+                "form": form,
+                "identity": identity,
+                # The claims of the identity, to check the email and the sub
+                # returned by the provider.
+                "claims": self.claims(identity),
+                **context,
+            },
+        )
 
 
 @admin.register(SignIn)

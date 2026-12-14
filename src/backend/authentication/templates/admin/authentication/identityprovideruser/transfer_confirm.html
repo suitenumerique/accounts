@@ -1,0 +1,111 @@
+{% extends "admin/authentication/identityprovideruser/transfer_base.html" %}
+{% load i18n %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  .transfer-columns { display: flex; gap: 0 20px; flex-wrap: wrap; margin: 20px 0; }
+  .transfer-columns .module { flex: 1 1 320px; margin-top: 0; }
+  .transfer-columns table { width: 100%; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p>
+  {% blocktranslate with provider=identity.get_provider_display uid=identity.uid %}You are about to transfer the identity {{ provider }} - {{ uid }} from the former user to the target user. The former user keeps its account, its tokens and its sessions.{% endblocktranslate %}
+</p>
+
+<div class="module">
+  <h2>{% translate "Claims" %}</h2>
+  <p class="help">
+    {% translate "Check that the email and the sub returned by the identity provider match the users below:" %}
+  </p>
+  {{ claims }}
+</div>
+
+<div class="transfer-columns">
+  <div class="module">
+    <h2>{% translate "Former user" %}</h2>
+    <ul class="messagelist">
+      <li class="warning">{% translate "Remember to deactivate it if necessary." %}</li>
+    </ul>
+    <table>
+      <tr>
+        <th scope="row">{% translate "Id" %}</th>
+        <td><code>{{ identity.user.pk }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Email" %}</th>
+        <td><a href="{% url 'admin:users_user_change' identity.user_id %}" target="_blank">{{ identity.user.email }}</a></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Sub" %}</th>
+        <td><code>{{ identity.user.sub }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "After the transfer" %}</th>
+        <td>
+          {% blocktranslate count counter=from_user_remaining_identities %}{{ counter }} identity.{% plural %}{{ counter }} identities.{% endblocktranslate %}
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="module">
+    <h2>{% translate "Target user" %}</h2>
+    {% if same_provider_identities %}
+    <ul class="messagelist">
+      <li class="warning">
+        {% blocktranslate count counter=same_provider_identities|length trimmed %}
+        This user already has an identity for this identity provider:
+        {% plural %}
+        This user already has {{ counter }} identities for this identity provider:
+        {% endblocktranslate %}
+        {% for other in same_provider_identities %}
+        <a href="{% url 'admin:authentication_identityprovideruser_change' other.pk %}" target="_blank">{{ other.uid }}</a>{% if not forloop.last %}, {% endif %}
+        {% endfor %}
+      </li>
+    </ul>
+    {% endif %}
+    <table>
+      <tr>
+        <th scope="row">{% translate "Id" %}</th>
+        <td><code>{{ target.pk }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Email" %}</th>
+        <td><a href="{% url 'admin:users_user_change' target.pk %}" target="_blank">{{ target.email }}</a></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Sub" %}</th>
+        <td><code>{{ target.sub }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "After the transfer" %}</th>
+        <td>
+          {% blocktranslate count counter=to_user_total_identities %}{{ counter }} identity.{% plural %}{{ counter }} identities.{% endblocktranslate %}
+        </td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<div class="module">
+  <h2>{% translate "Details" %}</h2>
+  <table>
+    <tr>
+      <th scope="row">{% translate "Reason" %}</th>
+      <td>{{ form.cleaned_data.reason|linebreaksbr }}</td>
+    </tr>
+  </table>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  {% for field in confirm_form %}{{ field.as_hidden }}{% endfor %}
+  <div class="submit-row">
+    <input type="submit" name="confirm" value="{% translate 'Confirm the transfer' %}">
+    <a href="{% url 'admin:authentication_identityprovideruser_transfer' identity.pk %}" class="closelink" role="button">{% translate 'Back' %}</a>
+  </div>
+</form>
+{% endblock %}
