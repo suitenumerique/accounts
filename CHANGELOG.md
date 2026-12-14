@@ -10,6 +10,12 @@ and this project adheres to
 
 -  💄(frontend) update background login page for dsfr-dark theme 
 
+### Added
+
+- ✨(admin) transfer an identity provider user to another user to resolve an
+  email conflict, traced in the new identity transfers
+
+
 ### Fixed
 
 - 🐛(auth) refuse the sign-in when the email belongs to another user, instead

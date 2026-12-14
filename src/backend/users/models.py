@@ -158,3 +158,50 @@ class User(AbstractBaseUser, core_models.BaseModel, auth_models.PermissionsMixin
     def normalize_username(cls, username):
         # Applied to the email on every `full_clean()`, keep the stored form.
         return UserManager.normalize_email(username)
+
+
+class IdentityTransfer(core_models.BaseModel):
+    """The transfer of an identity provider user to another user, for support purposes.
+
+    The subs and the email are copied: the products know the users by their
+    sub, and the users may be deleted.
+    """
+
+    from_user = models.ForeignKey(
+        User,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name=_("former user"),
+    )
+    from_user_sub = models.CharField(_("former user sub"), max_length=255)
+    from_user_email = models.EmailField(_("former user email"))
+    to_user = models.ForeignKey(
+        User,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name=_("target user"),
+    )
+    to_user_sub = models.CharField(_("target user sub"), max_length=255)
+    to_user_email = models.EmailField(_("target user email"))
+    provider = models.CharField(_("identity provider"), max_length=100)
+    uid = models.CharField(_("identity provider user id"), max_length=255)
+    author = models.ForeignKey(
+        User,
+        related_name="+",
+        on_delete=models.SET_NULL,  # the trace must survive the deletion of its author
+        null=True,
+        blank=True,
+        verbose_name=_("author"),
+    )
+    reason = models.TextField(_("reason"))
+
+    class Meta:
+        verbose_name = _("identity transfer")
+        verbose_name_plural = _("identity transfers")
+
+    def __str__(self):
+        return f"{self.provider} - {self.uid}: {self.from_user_email} -> {self.to_user_sub}"

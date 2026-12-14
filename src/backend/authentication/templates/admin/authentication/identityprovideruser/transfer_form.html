@@ -1,0 +1,98 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">{% translate 'Home' %}</a></li>
+  <li><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+  <li><a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+  <li><a href="{% url opts|admin_urlname:'change' identity.pk %}">{{ identity }}</a></li>
+  <li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  fieldset.module .form-row {
+    padding: 12px 10px;
+    border-bottom: none;
+  }
+  fieldset.module .form-row label {
+    padding: 6px 10px 6px 0;
+    width: 14rem;
+  }
+  fieldset.module input[type="text"] {
+    width: 100%;
+    max-width: 42rem;
+    box-sizing: border-box;
+  }
+  .submit-row a.button.cancel-link {
+    display: inline-block; vertical-align: middle;
+    height: 0.9375rem; line-height: 0.9375rem;
+    padding: 10px 15px;
+    background: var(--close-button-bg);
+    text-decoration: none;
+  }
+  .submit-row a.button.cancel-link:active,
+  .submit-row a.button.cancel-link:focus,
+  .submit-row a.button.cancel-link:hover {
+    background: var(--close-button-hover-bg);
+  }
+  .transfer-claims pre {
+    margin: 10px 0 0; padding: 10px;
+    background: var(--darkened-bg, #f8f8f8);
+    border: 1px solid var(--hairline-color, #e8e8e8);
+    border-radius: 4px; overflow-x: auto;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="module aligned">
+  <h2>{% translate "Identity" %}</h2>
+  <table>
+    <tr>
+      <th scope="row">{% translate "Identity provider" %}</th>
+      <td>{{ identity.get_provider_display }}</td>
+    </tr>
+    <tr>
+      <th scope="row">{% translate "Identity provider user id" %}</th>
+      <td><code>{{ identity.uid }}</code></td>
+    </tr>
+    <tr>
+      <th scope="row">{% translate "Current user" %}</th>
+      <td>
+        <a href="{% url 'admin:users_user_change' identity.user_id %}" target="_blank" rel="noopener">{{ identity.user }}</a>
+        (<code>{{ identity.user.pk }}</code>, <code>{{ identity.user.sub }}</code>)
+      </td>
+    </tr>
+  </table>
+  <div class="transfer-claims">
+    <p class="help">
+      {% blocktranslate %}The claims returned by the identity provider, to check the email and the sub of the identity:{% endblocktranslate %}
+    </p>
+    {{ claims }}
+  </div>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <fieldset class="module aligned">
+    <h2>{% translate "Target user" %}</h2>
+    {% for field in form.visible_fields %}
+    <div class="form-row{% if field.errors %} errors{% endif %}">
+      {{ field.label_tag }}
+      <div>{{ field }}{{ field.errors }}</div>
+      {% if field.help_text %}
+      <p class="help">{{ field.help_text }}</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </fieldset>
+  <div class="submit-row">
+    <input type="submit" name="preview" value="{% translate 'Continue' %}">
+    <a href="{% url opts|admin_urlname:'change' identity.pk %}" class="button cancel-link" role="button">{% translate 'Cancel' %}</a>
+  </div>
+</form>
+{% endblock %}

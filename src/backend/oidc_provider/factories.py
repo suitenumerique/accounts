@@ -2,9 +2,21 @@
 OIDC Provider factories
 """
 
+from datetime import timedelta
+
+from django.utils import timezone
+
 import factory.fuzzy
 from faker import Faker
-from oauth2_provider.models import Application, get_application_model
+from oauth2_provider.models import (
+    Application,
+    get_access_token_model,
+    get_application_model,
+    get_grant_model,
+    get_refresh_token_model,
+)
+
+from core.factories import UserFactory
 
 from oidc_provider.models import ApplicationPolicy
 
@@ -59,3 +71,47 @@ class ApplicationPolicyFactory(factory.django.DjangoModelFactory):
 
     application = factory.SubFactory(ApplicationFactory)
     import_users = False
+
+
+def _in_one_hour():
+    """Return an expiry datetime one hour from now."""
+    return timezone.now() + timedelta(hours=1)
+
+
+class GrantFactory(factory.django.DjangoModelFactory):
+    """Factory for OAuth2 authorization grants used in tests."""
+
+    class Meta:
+        model = get_grant_model()
+
+    user = factory.SubFactory(UserFactory)
+    application = factory.SubFactory(ApplicationFactory)
+    code = factory.Sequence(lambda n: f"grant-code-{n!s}")
+    expires = factory.LazyFunction(_in_one_hour)
+    redirect_uri = REDIRECT_URI
+    scope = "openid"
+
+
+class AccessTokenFactory(factory.django.DjangoModelFactory):
+    """Factory for OAuth2 access tokens used in tests."""
+
+    class Meta:
+        model = get_access_token_model()
+
+    user = factory.SubFactory(UserFactory)
+    application = factory.SubFactory(ApplicationFactory)
+    token = factory.Sequence(lambda n: f"access-token-{n!s}")
+    expires = factory.LazyFunction(_in_one_hour)
+    scope = "openid"
+
+
+class RefreshTokenFactory(factory.django.DjangoModelFactory):
+    """Factory for OAuth2 refresh tokens used in tests."""
+
+    class Meta:
+        model = get_refresh_token_model()
+
+    user = factory.SubFactory(UserFactory)
+    application = factory.SubFactory(ApplicationFactory)
+    token = factory.Sequence(lambda n: f"refresh-token-{n!s}")
+    access_token = None
