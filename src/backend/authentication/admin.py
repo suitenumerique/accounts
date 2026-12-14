@@ -7,9 +7,11 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.admin.utils import unquote
+from django.contrib.auth.decorators import permission_required
 from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
+from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
@@ -117,6 +119,9 @@ class IdentityProviderUserAdmin(
             *urls,
         ]
 
+    @method_decorator(
+        permission_required("authentication.transfer_identity", raise_exception=True)
+    )
     def transfer_view(self, request, object_id):
         """Ask for the target user, show the confirmation, then transfer.
 

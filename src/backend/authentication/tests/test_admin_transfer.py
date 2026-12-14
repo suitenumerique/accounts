@@ -205,6 +205,60 @@ def test_admin_identities_transfer_confirms(client):
     assert all("has been transferred" in entry.change_message for entry in entries)
 
 
+def test_admin_identities_transfer_requires_the_permission(client):
+    """A staff user without the transfer permission should be refused everywhere."""
+    client.force_login(UserFactory(is_staff=True))
+    identity = IdentityProviderUserFactory()
+
+    response = client.get(_transfer_url(identity))
+
+    assert response.status_code == 403
+    assert not IdentityTransfer.objects.exists()
+
+
+def test_admin_identities_transfer_with_granted_permission(client):
+    """A staff user with the granted permission should transfer like a superuser."""
+    staff_user = UserFactory(is_staff=True)
+    staff_user.user_permissions.add(
+        Permission.objects.get(codename="transfer_identity")
+    )
+    client.force_login(staff_user)
+    identity = IdentityProviderUserFactory()
+    target = UserFactory(email="target@example.com")
+
+    response = client.get(_transfer_url(identity))
+
+    assert response.status_code == 200
+    assert "target@example.com" not in response.content.decode()
+
+    # First step: the target user is typed as an email.
+    response = client.post(
+        _transfer_url(identity), {"to_user": target.email, "reason": "Support ticket"}
+    )
+
+    assert response.status_code == 200
+    assert (
+        response.template_name
+        == "admin/authentication/identityprovideruser/transfer_confirm.html"
+    )
+
+    # Second step: the confirmation resubmits the target user by pk.
+    response = client.post(
+        _transfer_url(identity),
+        {
+            "to_user": target.pk,
+            "from_user": identity.user_id,
+            "reason": "Support ticket",
+            "confirm": "1",
+        },
+    )
+
+    assert response.status_code == 302
+    identity.refresh_from_db()
+    assert identity.user == target
+    assert IdentityTransfer.objects.get(author=staff_user)
+
+
 def test_admin_identities_transfer_confirm_refuses_the_email(client):
     """The confirmation should only accept the target user resubmitted by pk:
     the email may have been reassigned between the preview and the confirm."""
