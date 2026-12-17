@@ -68,10 +68,24 @@ const logoByName = Object.fromEntries(
 );
 
 // Logos from the local config are inlined so they follow the theme colors.
-// Logos from an API response are loaded as images.
-const renderLogo = (service: Service) =>
-  logoByName[service.logo!] ??
-  `<img src="${service.logo}" alt="" class="service-logo" onerror="this.style.display='none'">`;
+// Logos from an API response are loaded as images, with the URL kept out of HTML.
+const logoElement = (service: Service) => {
+  const trustedSvg = logoByName[service.logo!];
+  if (typeof trustedSvg === "string") {
+    const template = document.createElement("template");
+    template.innerHTML = trustedSvg;
+    return template.content.firstElementChild ?? document.createElement("span");
+  }
+
+  const image = document.createElement("img");
+  image.className = "service-logo";
+  image.alt = "";
+  image.src = service.logo!;
+  image.addEventListener("error", () => {
+    image.style.display = "none";
+  });
+  return image;
+};
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -85,7 +99,19 @@ const defaultTheme = () =>
     : "light";
 
 const PANEL_WIDTH = 272;
+const PANEL_MAX_HEIGHT = 272;
 const PANEL_GAP = 10;
+
+// Keeps the panel inside the viewport on the side it opened, so the list can scroll.
+const panelMaxHeight = ({ top, bottom }: Placement) => {
+  const room =
+    typeof top === "number"
+      ? window.innerHeight - top - (typeof bottom === "number" ? bottom : PANEL_GAP)
+      : typeof bottom === "number"
+        ? window.innerHeight - bottom - PANEL_GAP
+        : PANEL_MAX_HEIGHT;
+  return Math.round(Math.min(PANEL_MAX_HEIGHT, Math.max(room, 0)));
+};
 
 // Opens on the side of the button with the most room, aligned with the button.
 const placeNextTo = (button: HTMLElement): Placement => {
@@ -116,21 +142,21 @@ listenEvent("init", async (args: GaufreWidgetArgs = {}) => {
   const newWindowSuffix = args.newWindowLabelSuffix ?? labels.newWindowSuffix;
   const button = args.buttonElement;
 
-  /* prettier-ignore */
-  const htmlContent =
-    `<style>${styles}</style>` +
-    `<div id="wrapper" role="dialog" aria-modal="true" tabindex="-1">` +
-        `<div id="content">` +
-            `<div id="loading" class="loading">Loading services...</div>` +
-            `<div id="services-container" class="services-container" style="display: none;"></div>` +
-            `<div id="error" class="error" style="display: none;"></div>` +
-        `</div>` +
-        `<div id="footer-brand">` +
-            `<a class="brand-link" href="https://numerique.gouv.fr/" target="_blank" rel="noopener noreferrer" aria-label="numerique.gouv.fr${newWindowSuffix}">` +
-                brandSvg +
-            `</a>` +
-        `</div>` +
-    `</div>`;
+  const htmlContent = `
+    <style>${styles}</style>
+    <div id="wrapper" role="dialog" aria-modal="true" tabindex="-1">
+      <div id="content">
+        <div id="loading" class="loading">Loading services...</div>
+        <div id="services-container" class="services-container" style="display: none;"></div>
+        <div id="error" class="error" style="display: none;"></div>
+      </div>
+      <div id="footer-brand">
+        <a class="brand-link" href="https://numerique.gouv.fr/" target="_blank" rel="noopener noreferrer" aria-label="numerique.gouv.fr${newWindowSuffix}">
+          ${brandSvg}
+        </a>
+      </div>
+    </div>
+  `;
 
   // Create shadow DOM widget
   const shadowContainer = document.createElement("div");
@@ -185,6 +211,7 @@ listenEvent("init", async (args: GaufreWidgetArgs = {}) => {
     wrapper.style.bottom = typeof bottom === "number" ? `${bottom}px` : "unset";
     wrapper.style.left = typeof left === "number" ? `${left}px` : "unset";
     wrapper.style.right = typeof right === "number" ? `${right}px` : "unset";
+    wrapper.style.maxHeight = `${panelMaxHeight({ top, bottom })}px`;
   };
 
   wrapper.setAttribute("aria-label", args.label || labels.title);
@@ -204,8 +231,7 @@ listenEvent("init", async (args: GaufreWidgetArgs = {}) => {
     errorDiv.style.display = "none";
     servicesContainer.style.display = "block";
 
-    // Clear previous content
-    servicesContainer.innerHTML = "";
+    servicesContainer.replaceChildren();
 
     // Create services grid
     const servicesGrid = document.createElement("ul");
@@ -215,20 +241,31 @@ listenEvent("init", async (args: GaufreWidgetArgs = {}) => {
       if (!service.logo) return;
 
       const serviceCard = document.createElement("li");
-      serviceCard.className = `service-card`;
+      serviceCard.className = "service-card";
 
-      /* prettier-ignore */
-      serviceCard.innerHTML =
-        `<a href="${service.url}" target="_blank" rel="noopener noreferrer" aria-label="${service.accessibleName ?? service.name}${newWindowSuffix}">` +
-            renderLogo(service) +
-            (service.maturity && service.maturity !== "stable"
-              ? `<div class="maturity-badge">${service.maturity}</div>`
-              : "") +
-            `<div class="service-info">` +
-                `<div class="service-name">${service.name}</div>` +
-            `</div>` +
-        `</a>`;
+      const link = document.createElement("a");
+      link.href = service.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.setAttribute("aria-label", `${service.accessibleName ?? service.name}${newWindowSuffix}`);
+      link.append(logoElement(service));
 
+      if (service.maturity && service.maturity !== "stable") {
+        const badge = document.createElement("div");
+        badge.className = "maturity-badge";
+        badge.textContent = service.maturity;
+        link.append(badge);
+      }
+
+      const info = document.createElement("div");
+      info.className = "service-info";
+      const name = document.createElement("div");
+      name.className = "service-name";
+      name.textContent = service.name;
+      info.append(name);
+      link.append(info);
+
+      serviceCard.append(link);
       servicesGrid.appendChild(serviceCard);
     });
 
@@ -281,13 +318,13 @@ listenEvent("init", async (args: GaufreWidgetArgs = {}) => {
     listenEvent("open", () => {
       place();
       wrapper.style.display = "flex";
+      isVisible = true;
       button?.setAttribute("aria-expanded", "true");
       document.addEventListener("keydown", handleKeydown);
       wrapper.focus();
 
-      // Add click outside listener after a short delay to prevent immediate closing or double-clicks.
+      // Delay only the outside click, so Escape can close the panel during the first 200 ms.
       openTimeout = window.setTimeout(() => {
-        isVisible = true;
         document.addEventListener("click", handleClickOutside);
       }, 200);
 
@@ -374,16 +411,21 @@ listenEvent("init", async (args: GaufreWidgetArgs = {}) => {
 
 // Pages queue commands in window._lasuite_widget before the script loads:
 // replay the ones for this widget, then dispatch later pushes immediately.
+// Commands for other widgets keep going through the previous push.
 const queue = (window._lasuite_widget ??= []);
+const previousPush = queue.push.bind(queue);
 const pending = queue.filter(([name]) => name === widgetName);
 const others = queue.filter(([name]) => name !== widgetName);
 queue.length = 0;
-queue.push(...others);
+previousPush(...others);
 queue.push = (...commands: WidgetCommand[]) => {
-  for (const [name, event, args] of commands) {
+  const forwarded: WidgetCommand[] = [];
+  for (const command of commands) {
+    const [name, event, args] = command;
     if (name === widgetName) triggerEvent(event, args);
+    else forwarded.push(command);
   }
-  return queue.length;
+  return forwarded.length > 0 ? previousPush(...forwarded) : queue.length;
 };
 for (const [, event, args] of pending) {
   triggerEvent(event, args);

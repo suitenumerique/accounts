@@ -73,7 +73,7 @@ export default defineConfig({
     outDir: path.resolve(root, 'public/widgets'),
     emptyOutDir: false,
     sourcemap: false,
-    minify: 'esbuild',
+    minify: 'oxc',
     target: 'es2020',
     lib: {
       entry: path.resolve(widgetDir, 'main.ts'),

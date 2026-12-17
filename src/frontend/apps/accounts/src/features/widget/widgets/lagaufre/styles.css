@@ -13,6 +13,7 @@
   border: 1px solid var(--c--contextuals--border--surface--primary);
   border-radius: 8px;
   box-shadow: 0 0 6px var(--c--globals--colors--black-100);
+  --gaufre-footer-height: calc(40px + (var(--c--globals--spacings--xxs) * 2) + 1px);
   font-family: var(--c--globals--font--families--base);
   font-size: var(--c--globals--font--sizes--sm);
   line-height: 1.4;
@@ -37,6 +38,7 @@ a {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding-bottom: var(--gaufre-footer-height);
   scrollbar-color: color-mix(in srgb, var(--c--globals--colors--gray-200) 55%, transparent) transparent;
   scrollbar-width: thin;
 }
@@ -108,8 +110,24 @@ a {
 }
 
 #footer-brand {
-  padding: var(--c--globals--spacings--xxs) var(--c--globals--spacings--base);
-  background-color: var(--c--contextuals--background--surface--tertiary);
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--gaufre-footer-height);
+  padding: 0 var(--c--globals--spacings--base);
+  background-color: color-mix(
+    in srgb,
+    var(--c--contextuals--background--surface--tertiary) 55%,
+    transparent
+  );
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border-top: 1px solid var(--c--contextuals--border--surface--primary);
   text-align: center;
 }
@@ -132,6 +150,7 @@ a {
   display: block;
   width: 139px;
   height: 40px;
+  opacity: 1;
 }
 
 .gaufre__brand-text {

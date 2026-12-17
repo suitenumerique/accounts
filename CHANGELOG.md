@@ -6,6 +6,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(frontend) add LaGaufre widget
+
 ## [v0.7.0] - 2026-12-02
 
 ### Added
