@@ -10,6 +10,10 @@ and this project adheres to
 
 - ✨(frontend) add LaGaufre widget
 
+### Changed
+
+-  💄(frontend) update background login page for dsfr-dark theme 
+
 ## [v0.7.0] - 2026-12-02
 
 ### Added

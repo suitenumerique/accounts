@@ -1,22 +1,20 @@
-import { getProduct, type ProductId } from '@/features/product/products';
+import { getProduct, isProductId, type ProductId } from '@/features/product/products';
+import { LaSuiteLogomark } from '@/components/Logo/LaSuiteLogomark';
+import { ProductLogo } from '@/components/Logo/ProductLogo';
 
 type LaSuiteLogoProps = {
   className?: string;
   product?: ProductId | string | null;
 };
 
-const DEFAULT_LOGO = {
-  src: '/assets/lasuite-logomark.svg',
-  width: 130,
-  height: 40,
-} as const;
-
 export const LaSuiteLogo = ({
   className = '',
   product: productId,
 }: LaSuiteLogoProps) => {
   const product = getProduct(productId);
-  const isDefault = !product;
+  const resolvedProductId =
+    product && productId && isProductId(productId) ? productId : null;
+  const isDefault = !resolvedProductId;
 
   return (
     <span
@@ -24,13 +22,14 @@ export const LaSuiteLogo = ({
       role="img"
       aria-label={product?.label ?? 'La Suite'}
     >
-      <img
-        className="app-logo__image"
-        src={product?.logo ?? DEFAULT_LOGO.src}
-        alt=""
-        width={isDefault ? DEFAULT_LOGO.width : undefined}
-        height={isDefault ? DEFAULT_LOGO.height : 40}
-      />
+      {resolvedProductId ? (
+        <ProductLogo
+          className="app-logo__image"
+          productId={resolvedProductId}
+        />
+      ) : (
+        <LaSuiteLogomark className="app-logo__image" />
+      )}
     </span>
   );
 };

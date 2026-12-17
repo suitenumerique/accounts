@@ -18,8 +18,15 @@ export default function LoginErrorPage() {
           <div className="login-error-page__content">
             <div className="login-error-page__illustration" aria-hidden="true">
               <img
-                className="login-error-page__illustration-image"
+                className="login-error-page__illustration-image login-error-page__illustration-image--light"
                 src="/assets/union.svg"
+                alt=""
+                width="160"
+                height="160"
+              />
+              <img
+                className="login-error-page__illustration-image login-error-page__illustration-image--dark"
+                src="/assets/union-dsfr-dark.svg"
                 alt=""
                 width="160"
                 height="160"
