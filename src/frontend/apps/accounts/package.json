@@ -5,9 +5,10 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 9900",
-    "build": "next build",
-    "build:ci": "cp .env.development .env.local && next build",
+    "dev": "yarn widget:build && next dev --port 9900",
+    "widget:build": "vite build --config vite.widget.config.mts",
+    "build": "yarn widget:build && next build",
+    "build:ci": "yarn widget:build && cp .env.development .env.local && next build",
     "start": "npx -y serve@latest out",
     "lint": "eslint .",
     "build-theme": "cunningham -g css,scss,ts -o src/styles && mv src/styles/cunningham-tokens.scss src/styles/cunningham-tokens-sass.scss",
@@ -35,6 +36,7 @@
     "@types/react-dom": "19.2.5",
     "eslint": "9.39.5",
     "eslint-config-next": "16.2.6",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
   }
 }
