@@ -1,0 +1,169 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block breadcrumbs %}
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">{% translate 'Home' %}</a></li>
+  <li><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+  <li><a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+  <li><a href="{% url opts|admin_urlname:'change' identity.pk %}">{{ identity }}</a></li>
+  <li aria-current="page">{{ title }}</li>
+</ol>
+{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  .transfer-columns { display: flex; gap: 0 20px; flex-wrap: wrap; margin: 20px 0; }
+  .transfer-columns .module { flex: 1 1 320px; margin-top: 0; }
+  .transfer-columns table { width: 100%; }
+  .transfer-columns th { text-align: left; vertical-align: top; padding: 8px 10px; width: 10rem; }
+  .transfer-columns td { padding: 8px 10px; }
+  .submit-row a.button.cancel-link {
+    display: inline-block; vertical-align: middle;
+    height: 0.9375rem; line-height: 0.9375rem;
+    padding: 10px 15px;
+    background: var(--close-button-bg);
+    text-decoration: none;
+  }
+  .submit-row a.button.cancel-link:active,
+  .submit-row a.button.cancel-link:focus,
+  .submit-row a.button.cancel-link:hover {
+    background: var(--close-button-hover-bg);
+  }
+  .transfer-claims pre {
+    margin: 10px 0 0; padding: 10px;
+    background: var(--darkened-bg, #f8f8f8);
+    border: 1px solid var(--hairline-color, #e8e8e8);
+    border-radius: 4px; overflow-x: auto;
+  }
+  .transfer-warning {
+    margin: 12px 0;
+    padding: 10px 12px;
+    background: var(--message-warning-bg, #ffc);
+    border-left: 4px solid #c8862a;
+    border-radius: 4px;
+    color: var(--body-fg);
+  }
+  .transfer-warning p { margin: 0; }
+  .transfer-warning ul { margin: 8px 0 0; padding-left: 20px; }
+  .transfer-warning a { text-decoration: underline; }
+  .transfer-note {
+    margin: 8px 0 0;
+    padding: 10px;
+    background: var(--darkened-bg, #f8f8f8);
+    border-left: 4px solid var(--warning-color, #f5c518);
+    border-radius: 4px;
+    color: var(--body-fg);
+    font-weight: 600;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<p>
+  {% blocktranslate with provider=identity.get_provider_display uid=identity.uid %}You are about to transfer the identity {{ provider }} - {{ uid }} from the former user to the target user. The former user keeps its account, its tokens and its sessions.{% endblocktranslate %}
+</p>
+
+<div class="module aligned">
+  <h2>{% translate "Claims" %}</h2>
+  <div class="transfer-claims">
+    <p class="help">
+      {% blocktranslate %}Check that the email and the sub returned by the identity provider match the users below:{% endblocktranslate %}
+    </p>
+    {{ claims }}
+  </div>
+</div>
+
+<div class="transfer-columns">
+  <div class="module aligned">
+    <h2>{% translate "Former user" %}</h2>
+    <table>
+      <tr>
+        <th scope="row">{% translate "Id" %}</th>
+        <td><code>{{ identity.user.pk }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Email" %}</th>
+        <td><a href="{% url 'admin:users_user_change' identity.user_id %}" target="_blank" rel="noopener">{{ identity.user.email }}</a></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Sub" %}</th>
+        <td><code>{{ identity.user.sub }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "After the transfer" %}</th>
+        <td>
+          {% blocktranslate count counter=from_user_remaining_identities %}{{ counter }} identity.{% plural %}{{ counter }} identities.{% endblocktranslate %}
+          <p class="transfer-note">
+            {% blocktranslate %}Remember to deactivate it if necessary.{% endblocktranslate %}
+          </p>
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="module aligned">
+    <h2>{% translate "Target user" %}</h2>
+    {% if same_provider_identities %}
+    <div class="transfer-warning">
+      <p>
+        {% blocktranslate count counter=same_provider_identities|length trimmed %}
+        This user already has an identity for this identity provider:
+        {% plural %}
+        This user already has {{ counter }} identities for this identity provider:
+        {% endblocktranslate %}
+      </p>
+      <ul>
+        {% for other in same_provider_identities %}
+        <li>
+          <a href="{% url 'admin:authentication_identityprovideruser_change' other.pk %}" target="_blank" rel="noopener">{{ other.uid }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    <table>
+      <tr>
+        <th scope="row">{% translate "Id" %}</th>
+        <td><code>{{ target.pk }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Email" %}</th>
+        <td><a href="{% url 'admin:users_user_change' target.pk %}" target="_blank" rel="noopener">{{ target.email }}</a></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "Sub" %}</th>
+        <td><code>{{ target.sub }}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">{% translate "After the transfer" %}</th>
+        <td>
+          {% blocktranslate count counter=to_user_total_identities %}{{ counter }} identity.{% plural %}{{ counter }} identities.{% endblocktranslate %}
+        </td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<div class="module aligned">
+  <h2>{% translate "Details" %}</h2>
+  <table>
+    <tr>
+      <th scope="row">{% translate "Reason" %}</th>
+      <td>{{ form.cleaned_data.reason }}</td>
+    </tr>
+  </table>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="to_user" value="{{ target.pk }}">
+  <input type="hidden" name="from_user" value="{{ identity.user_id }}">
+  <input type="hidden" name="reason" value="{{ form.cleaned_data.reason }}">
+  <div class="submit-row">
+    <input type="submit" name="confirm" value="{% translate 'Confirm the transfer' %}">
+    <a href="{% url 'admin:authentication_identityprovideruser_transfer' identity.pk %}" class="button cancel-link" role="button">{% translate 'Back' %}</a>
+  </div>
+</form>
+{% endblock %}

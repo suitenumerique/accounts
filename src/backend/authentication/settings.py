@@ -55,6 +55,9 @@ class AuthenticationSettings:
         # a similar email address. Beware that could be a security issue if a
         # provider doesn't validate the email, as explained by the pipeline function.
         "social_core.pipeline.social_auth.associate_by_email",
+        # Refuse the sign-in when the email belongs to another user, instead of
+        # failing on its uniqueness when creating or updating the user.
+        "authentication.social_auth.refuse_email_of_another_user",
         # Create a user account if we haven't found one yet.
         "social_core.pipeline.user.create_user",
         # Create the record that associates the social account with the user.

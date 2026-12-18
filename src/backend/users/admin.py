@@ -115,3 +115,47 @@ class UserAdmin(core_admin.UserAdmin):
     def sign_ins(self, obj):
         """Return a link to the user's sign-in history."""
         return sign_ins_link(obj)
+
+
+@admin.register(models.IdentityTransfer)
+class IdentityTransferAdmin(core_admin.ReadOnlyAdminMixin, admin.ModelAdmin):
+    """Read-only admin of the identity transfers, for support purposes."""
+
+    list_display = (
+        "created_at",
+        "provider",
+        "uid",
+        "from_user_email",
+        "from_user_sub",
+        "to_user",
+        "to_user_sub",
+        "to_user_email",
+        "author",
+    )
+    list_select_related = ("to_user", "author")
+    ordering = ("-created_at",)
+    search_fields = (
+        "provider",
+        "uid",
+        "from_user_email",
+        "from_user_sub",
+        "to_user_sub",
+        "to_user_email",
+    )
+    fields = (
+        "created_at",
+        "provider",
+        "uid",
+        "from_user",
+        "from_user_sub",
+        "from_user_email",
+        "to_user",
+        "to_user_sub",
+        "to_user_email",
+        "author",
+        "reason",
+    )
+
+    def has_delete_permission(self, request, obj=None):  # pylint: disable=unused-argument
+        """Forbid deleting the trace of a transfer."""
+        return False
