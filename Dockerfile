@@ -1,6 +1,6 @@
 # Django accounts
 ARG PYTHON_VERSION=3.14.11
-ARG UV_VERSION=0.13.15
+ARG UV_VERSION=0.14.0
 ARG NODE_VERSION=24.22.3
 
 # ---- Workaround: variable expansion is not supported for --from ----
