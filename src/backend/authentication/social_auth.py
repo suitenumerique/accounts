@@ -10,7 +10,7 @@ from social_django.models import DjangoStorage
 from social_django.strategy import DjangoStrategy
 
 from core.utils import analytics
-from core.utils.urls import get_query_params
+from core.utils.urls import add_query_params, get_query_params
 
 from authentication.models import IdentityProviderUser, SignIn, SignInStatus
 from authentication.utils import get_claim_from_identity_providers
@@ -119,6 +119,8 @@ class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
                 id_token=getattr(exception, "id_token", None) or backend.id_token,
                 reason=self.get_sign_in_reason(exception),
             )
+            # Given to the error page by `get_redirect_uri`, for the support.
+            request.failed_sign_in = sign_in
             analytics.capture_event(
                 "auth:log-in-failed",
                 distinct_id=str(sign_in.user.pk) if sign_in.user else None,
@@ -150,6 +152,24 @@ class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
         if isinstance(exception, EmailAlreadyUsed):
             return gettext("This email address is already used by another account.")
         return super().get_message(request, exception)
+
+    def get_redirect_uri(self, request, exception):
+        """Tell the error page why the sign-in failed, for the errors it explains.
+
+        Only a fixed code and the pk of the failed sign-in are added, as the
+        exception message may hold internal details. The user can give this pk
+        to the support.
+        """
+        url = super().get_redirect_uri(request, exception)
+        if url and isinstance(exception, EmailAlreadyUsed):
+            url = add_query_params(
+                url,
+                {
+                    "error": "email_already_used",
+                    "reference": str(request.failed_sign_in.pk),
+                },
+            )
+        return url
 
 
 def capture_events(

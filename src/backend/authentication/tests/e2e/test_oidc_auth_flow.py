@@ -1303,7 +1303,8 @@ def test_oidc_auth_flow_email_of_another_user(settings, client, identity_of, ema
        with a 500 error on the email uniqueness.
     4. Accounts redirects to the error page instead, changes no user, and stores
        the failed sign-in of the identity's user, with the email and the pk of the
-       other user in its reason.
+       other user in its reason. The error page gets an error code and the pk of
+       the failed sign-in.
     """
     settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.test/login-error/"
 
@@ -1355,9 +1356,6 @@ def test_oidc_auth_flow_email_of_another_user(settings, client, identity_of, ema
         )
 
     # ---- Step 3: Accounts refuses the sign-in ----
-    assertRedirects(
-        response, settings.SOCIAL_AUTH_LOGIN_ERROR_URL, fetch_redirect_response=False
-    )
     assert auth.SESSION_KEY not in client.session
 
     # No user is created or changed: each user keeps its email
@@ -1373,6 +1371,14 @@ def test_oidc_auth_flow_email_of_another_user(settings, client, identity_of, ema
     assert sign_in.reason == (
         "The email returned by the identity provider belongs to another user: "
         f"{other_user.pk} ({other_user.email})"
+    )
+
+    # The error page gets the error code and the pk of the failed sign-in
+    assertRedirects(
+        response,
+        f"{settings.SOCIAL_AUTH_LOGIN_ERROR_URL}"
+        f"?error=email_already_used&reference={sign_in.pk}",
+        fetch_redirect_response=False,
     )
 
     # The user's message does not expose the other user's pk
