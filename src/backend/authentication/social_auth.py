@@ -36,8 +36,13 @@ class AccountsDjangoStorage(DjangoStorage):
 class EmailAlreadyUsed(AuthException):
     """The email returned by the identity provider belongs to another user."""
 
-    def __init__(self, backend, other_user):
-        super().__init__(backend, f"Email of another user: {other_user.pk}")
+    def __init__(self, backend, email, other_user):
+        super().__init__(
+            backend,
+            "The email returned by the identity provider belongs to another user: "
+            f"{other_user.pk}",
+        )
+        self.email = email
 
 
 def ensure_unique_email(backend, details, *args, user=None, **kwargs):
@@ -46,22 +51,24 @@ def ensure_unique_email(backend, details, *args, user=None, **kwargs):
 
     `user` is the user found by the previous steps: the user of the known identity
     (`social_user`), or the active user with this email (`associate_by_email`), or
-    None. Refused, both cases would otherwise fail on the email uniqueness:
+    None.
+
+    Two cases are refused, as they would otherwise fail on the email uniqueness:
     - a known identity for which the identity provider now returns the email of
-      another user, often another account of the same person: `user_details` would update its
-      user's email to it;
+      another user, often another account of the same person: `user_details`
+      would update its user's email to it;
     - an unknown identity with the email of an inactive user, ignored by
       `associate_by_email`: `create_user` would create a user with it.
 
-    `SignInExceptionMiddleware` stores the failed sign-in with the other user's pk
-    in its reason, and shows the user a generic message.
+    `SignInExceptionMiddleware` stores the failed sign-in with the email and the
+    other user's pk in its reason, and shows the user a generic message.
     """
     email = details.get("email")
     if not email:
         return None
     owner = User.objects.filter(email=User.objects.normalize_email(email)).first()
     if owner is not None and owner != user:
-        raise EmailAlreadyUsed(backend, owner)
+        raise EmailAlreadyUsed(backend, email, owner)
     return None
 
 
@@ -110,7 +117,7 @@ class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
                 backend,
                 SignInStatus.FAILURE,
                 id_token=getattr(exception, "id_token", None) or backend.id_token,
-                reason=str(exception),
+                reason=self.get_sign_in_reason(exception),
             )
             analytics.capture_event(
                 "auth:log-in-failed",
@@ -124,11 +131,21 @@ class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
             )
         return super().process_exception(request, exception)
 
-    def get_message(self, request, exception):
-        """Keep the pk of the user owning the email out of the user's message.
+    def get_sign_in_reason(self, exception):
+        """Return the reason for the failed sign-in, including the email address
+        if `EmailAlreadyUsed` is raised. Useful for support.
 
-        The message is stored in the `messages` cookie, readable by the user: the pk
-        is only stored in the failed sign-in reason, for the support.
+        The email is kept out of the exception message, which may be logged.
+        """
+        if isinstance(exception, EmailAlreadyUsed):
+            return f"{exception} ({exception.email})"
+        return str(exception)
+
+    def get_message(self, request, exception):
+        """Keep the pk of the user owning the email out of the `messages` cookie.
+
+        The cookie is readable by the user: the pk is only stored in the failed
+        sign-in reason, for the support.
         """
         if isinstance(exception, EmailAlreadyUsed):
             return gettext("This email address is already used by another account.")

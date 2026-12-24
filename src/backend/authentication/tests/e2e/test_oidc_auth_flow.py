@@ -1302,8 +1302,8 @@ def test_oidc_auth_flow_email_of_another_user(settings, client, identity_of, ema
        inactive, `create_user` would try to create a user with it: both would fail
        with a 500 error on the email uniqueness.
     4. Accounts redirects to the error page instead, changes no user, and stores
-       the failed sign-in of the identity's user, with the pk of the other user in
-       its reason.
+       the failed sign-in of the identity's user, with the email and the pk of the
+       other user in its reason.
     """
     settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.test/login-error/"
 
@@ -1360,21 +1360,22 @@ def test_oidc_auth_flow_email_of_another_user(settings, client, identity_of, ema
     )
     assert auth.SESSION_KEY not in client.session
 
-    # No user is created or changed
-    assert sorted(User.objects.values_list("email", flat=True)) == [
-        "inactive@example.com",
-        "jane@example.com",
-        "john@example.com",
-    ]
+    # No user is created or changed: each user keeps its email
+    assert dict(User.objects.values_list("pk", "email")) == {
+        existing_user.pk: existing_user.email for existing_user in users.values()
+    }
 
-    # The failed sign-in is stored, with the pk of the other user
+    # The failed sign-in is stored, with the email and the pk of the other user
     sign_in = SignIn.objects.get()
     assert sign_in.user == user
     assert sign_in.uid == sub
     assert sign_in.status == SignInStatus.FAILURE
-    assert sign_in.reason == f"Email of another user: {other_user.pk}"
+    assert sign_in.reason == (
+        "The email returned by the identity provider belongs to another user: "
+        f"{other_user.pk} ({other_user.email})"
+    )
 
-    # The user's message does not expose the other user's pk.
+    # The user's message does not expose the other user's pk
     assert [
         message.message for message in messages.get_messages(response.wsgi_request)
     ] == ["This email address is already used by another account."]

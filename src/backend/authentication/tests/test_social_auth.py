@@ -102,6 +102,11 @@ def test_ensure_unique_email(given_user, email, refused):
         with pytest.raises(EmailAlreadyUsed) as error:
             ensure_unique_email(mock.Mock(), {"email": email}, user=user)
         other_user = User.objects.get(email=email)
-        assert str(error.value) == f"Email of another user: {other_user.pk}"
+        # The email is kept out of the message, which may be logged.
+        assert str(error.value) == (
+            "The email returned by the identity provider belongs to another user: "
+            f"{other_user.pk}"
+        )
+        assert error.value.email == email
     else:
         assert ensure_unique_email(mock.Mock(), {"email": email}, user=user) is None
