@@ -71,7 +71,10 @@ class LogoutView(View):
 
     @staticmethod
     def _identity_provider_logout_url(request, state_key):
-        idp_user = request.user.identity_providers.get()
+        idp_user = request.user.get_last_used_identity()
+        if idp_user is None:
+            # Logged in from the admin, not through an IdP: skip the IdP logout.
+            return reverse("authentication:logout-end", query={"state": state_key})
         backend = social_django.utils.load_strategy(request).get_backend(
             idp_user.provider
         )

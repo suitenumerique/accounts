@@ -10,6 +10,10 @@ and this project adheres to
 
 -  💄(frontend) update background login page for dsfr-dark theme 
 
+### Fixed
+
+- 🐛(auth) log out the users with several identities
+
 ## [v0.7.0] - 2026-12-02
 
 ### Added

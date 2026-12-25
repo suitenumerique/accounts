@@ -5,6 +5,7 @@ Tests for authentication views.
 from unittest import mock
 from urllib.parse import urljoin, urlparse
 
+from django.contrib import auth
 from django.urls import reverse
 
 import pytest
@@ -218,6 +219,39 @@ def test_logout_view(settings, client):
         make_identity_provider_logout_url(get_query_params(response.url)["state"]),
         fetch_redirect_response=False,
     )
+
+
+@pytest.mark.usefixtures("upstream_oidc_mocks")
+def test_logout_view_with_several_identities(client):
+    """The IdP logout uses the last identity holding an ID token."""
+    user = UserFactory()
+    IdentityProviderUserFactory(user=user, extra_data={"id_token": "old-id-token"})
+    IdentityProviderUserFactory(user=user, extra_data={"id_token": "last-id-token"})
+    # Most recently updated, but never used to log in
+    IdentityProviderUserFactory(user=user, extra_data={})
+    client.force_login(user)
+
+    response = client.post(reverse("authentication:logout"))
+
+    assert response.status_code == HTTP_302_FOUND
+    assert get_query_params(response.url)["id_token_hint"] == "last-id-token"
+
+
+def test_logout_view_without_identity(client):
+    """A user logged in from the admin, without identity, skips the IdP logout."""
+    user = UserFactory()
+    client.force_login(user)
+
+    response = client.post(reverse("authentication:logout"))
+
+    assert response.status_code == HTTP_302_FOUND
+    assert urlparse(response.url).path == reverse("authentication:logout-end")
+    assert auth.SESSION_KEY in client.session  # User is still logged in at this step
+
+    response = client.get(response.url)
+
+    assert response.status_code == HTTP_302_FOUND
+    assert auth.SESSION_KEY not in client.session  # User is now logged out
 
 
 def test_logout_end_view_without_valid_state(settings, client):
