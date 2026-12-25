@@ -19,7 +19,7 @@ import time
 from unittest import mock
 from urllib.parse import urljoin, urlparse
 
-from django.contrib import auth
+from django.contrib import auth, messages
 from django.http import QueryDict
 from django.urls import reverse
 
@@ -1277,3 +1277,111 @@ def test_oidc_auth_flow_posthog_acr_amr(  # noqa: PLR0913, PLR0917
         "requested_acr": ["eidas2", "eidas3"] if mfa_required else ["eidas1"],
         **expected_properties,
     }
+
+
+@pytest.mark.parametrize(
+    "identity_of, email_of",
+    [
+        pytest.param("jane", "john", id="email_of_another_user"),
+        pytest.param("jane", "inactive", id="email_of_inactive_user"),
+        pytest.param(None, "inactive", id="unknown_identity_email_of_inactive_user"),
+    ],
+)
+@pytest.mark.usefixtures("upstream_oidc_mocks")
+def test_oidc_auth_flow_email_of_another_user(settings, client, identity_of, email_of):
+    """
+    Verify Accounts refuses a sign-in whose email belongs to another user.
+
+    Scenario:
+    1. Jane already signed in with the upstream OIDC provider, or the identity is
+       unknown.
+    2. Accounts redirects the user to the upstream OIDC provider.
+    3. The upstream OIDC provider calls back Accounts with the email of another
+       user. `user_details` would try to update jane's email to it, and for an
+       unknown identity, ignored by `associate_by_email` as the other user is
+       inactive, `create_user` would try to create a user with it: both would fail
+       with a 500 error on the email uniqueness.
+    4. Accounts redirects to the error page instead, changes no user, and stores
+       the failed sign-in of the identity's user, with the email and the pk of the
+       other user in its reason. The error page gets an error code and the pk of
+       the failed sign-in.
+    """
+    settings.SOCIAL_AUTH_LOGIN_ERROR_URL = "http://frontend.test/login-error/"
+
+    # Initialize existing users
+    users = {
+        "jane": UserFactory(email="jane@example.com"),
+        "john": UserFactory(email="john@example.com"),
+        "inactive": UserFactory(email="inactive@example.com", is_active=False),
+    }
+
+    sub = "upstream-sub"
+    user = users.get(identity_of)
+    if user is not None:
+        # A known identity: `social_user` finds its user by this sub
+        IdentityProviderUserFactory(id_key="sub", uid=sub, user=user)
+    other_user = users[email_of]
+
+    # ---- Step 1: Accounts redirects the user to the upstream OIDC provider ----
+    oidc_upstream_response = client.get(reverse("authentication:login"), follow=False)
+    callback_params = QueryDict(urlparse(oidc_upstream_response.url).query)
+
+    # ---- Step 2: The upstream OIDC provider returns the other user's email ----
+    with (
+        mock.patch(
+            "social_core.backends.open_id_connect.OpenIdConnectAuth.validate_and_return_id_token",
+            return_value={
+                "sub": sub,
+                "iss": "",
+                "aud": "",
+                "email": other_user.email,
+            },
+        ),
+        mock.patch(
+            "authentication.backends.ProConnect.user_data",
+            return_value={
+                "sub": sub,
+                "email": other_user.email,
+                "given_name": "Test",
+                "usual_name": "User",
+            },
+        ),
+    ):
+        response = client.get(
+            reverse(
+                "authentication:social:complete", kwargs={"backend": "pro-connect"}
+            ),
+            {"code": "upstream-auth-code", "state": callback_params["state"]},
+            follow=False,
+        )
+
+    # ---- Step 3: Accounts refuses the sign-in ----
+    assert auth.SESSION_KEY not in client.session
+
+    # No user is created or changed: each user keeps its email
+    assert dict(User.objects.values_list("pk", "email")) == {
+        existing_user.pk: existing_user.email for existing_user in users.values()
+    }
+
+    # The failed sign-in is stored, with the email and the pk of the other user
+    sign_in = SignIn.objects.get()
+    assert sign_in.user == user
+    assert sign_in.uid == sub
+    assert sign_in.status == SignInStatus.FAILURE
+    assert sign_in.reason == (
+        "The email returned by the identity provider belongs to another user: "
+        f"{other_user.pk} ({other_user.email})"
+    )
+
+    # The error page gets the error code and the pk of the failed sign-in
+    assertRedirects(
+        response,
+        f"{settings.SOCIAL_AUTH_LOGIN_ERROR_URL}"
+        f"?error=email_already_used&reference={sign_in.pk}",
+        fetch_redirect_response=False,
+    )
+
+    # The user's message does not expose the other user's pk
+    assert [
+        message.message for message in messages.get_messages(response.wsgi_request)
+    ] == ["This email address is already used by another account."]
