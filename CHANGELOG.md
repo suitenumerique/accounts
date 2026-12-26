@@ -10,6 +10,10 @@ and this project adheres to
 
 -  💄(frontend) update background login page for dsfr-dark theme 
 
+### Fixed
+
+- 🐛(backend) replace the Sentry profiling option removed in the v3 SDK
+
 ## [v0.7.0] - 2026-12-02
 
 ### Added

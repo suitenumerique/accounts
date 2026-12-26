@@ -537,7 +537,7 @@ class Base(AuthenticationSettings, OIDCProviderSettings, Configuration):
                 # Set traces_sample_rate to 1.0 to capture 100% of transactions for tracing.
                 traces_sample_rate=cls.SENTRY_TRACES_SAMPLE_RATE,
                 # To collect profiles for all profile sessions, set to 1.0.
-                profiles_sample_rate=cls.SENTRY_PROFILES_SAMPLE_RATE,
+                profile_session_sample_rate=cls.SENTRY_PROFILES_SAMPLE_RATE,
                 # Profiles will be automatically collected while there is an active span.
                 profile_lifecycle="trace",
             )
