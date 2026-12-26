@@ -8,11 +8,11 @@ and this project adheres to
 
 ### Changed
 
--  💄(frontend) update background login page for dsfr-dark theme 
+- 💄(frontend) update background login page for dsfr-dark theme
 
 ### Fixed
 
-- 🐛(backend) replace the Sentry profiling option removed in the v3 SDK
+- 🌐(frontend) restore the translations of the sign-in error page
 
 ## [v0.7.0] - 2026-12-02
 
