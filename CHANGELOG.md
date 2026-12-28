@@ -11,10 +11,19 @@ and this project adheres to
 ### Changed
 
 - 💄(frontend) update background login page for dsfr-dark theme
+- ⬆️(dependencies) update Python to 3.14.11
+- ⬆️(dependencies) update sentry-sdk to 3.1.0
+- ⬆️(dependencies) update django-lasuite to 1.3.0
+- ⬆️(dependencies) update other Python dependencies and Docker images
 
 ### Fixed
 
 - 🌐(frontend) restore the translations of the sign-in error page
+
+### Security
+
+- ⬆️(dependencies) update Django to 6.1.4
+- ⬆️(frontend) update nginx to 1.31.11
 
 ## [v0.7.0] - 2026-12-02
 
