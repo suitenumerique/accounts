@@ -115,3 +115,46 @@ class UserAdmin(core_admin.UserAdmin):
     def sign_ins(self, obj):
         """Return a link to the user's sign-in history."""
         return sign_ins_link(obj)
+
+
+@admin.register(models.IdentityTransfer)
+class IdentityTransferAdmin(core_admin.ReadOnlyAdminMixin, admin.ModelAdmin):
+    """Read-only admin of the identity transfers, for support purposes."""
+
+    list_display = (
+        "created_at",
+        "identity_provider",
+        "identity_uid",
+        "from_user_email",
+        "to_user_email",
+        "author",
+    )
+    list_select_related = ("author",)
+    ordering = ("-created_at",)
+    search_fields = (
+        # To find a transfer from the ids shown in the admin histories.
+        "id__iexact",
+        "identity__id__iexact",
+        "from_user__id__iexact",
+        "to_user__id__iexact",
+        "identity_provider",
+        "identity_uid",
+        "from_user_email",
+        "from_user_sub",
+        "to_user_sub",
+        "to_user_email",
+    )
+    fields = (
+        "created_at",
+        "identity",
+        "identity_provider",
+        "identity_uid",
+        "from_user",
+        "from_user_email",
+        "from_user_sub",
+        "to_user",
+        "to_user_email",
+        "to_user_sub",
+        "author",
+        "reason",
+    )

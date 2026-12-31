@@ -1,0 +1,54 @@
+{% extends "admin/authentication/identityprovideruser/transfer_base.html" %}
+{% load i18n admin_urls %}
+
+{% block extrahead %}
+{{ block.super }}
+{{ form.media }}
+{% endblock %}
+
+{% block content %}
+<ul class="messagelist">
+  <li class="warning">{% translate "This page reconciles two accounts of the same person: the target user must be another account of the current user." %}</li>
+</ul>
+
+<div class="module">
+  <table>
+    <caption>{% translate "Identity" %}</caption>
+    <tr>
+      <th scope="row">{% translate "Identity provider" %}</th>
+      <td>{{ identity.get_provider_display }}</td>
+    </tr>
+    <tr>
+      <th scope="row">{% translate "Identity UID" %}</th>
+      <td><code>{{ identity.uid }}</code></td>
+    </tr>
+    <tr>
+      <th scope="row">{% translate "Current user" %}</th>
+      <td>
+        <a href="{% url 'admin:users_user_change' identity.user_id %}" target="_blank">{{ identity.user }}</a>
+        [<code>id:{{ identity.user.pk }}</code>, sub:<code>{{ identity.user.sub }}</code>]
+      </td>
+    </tr>
+    <tr>
+      <th scope="row">{% translate "Claims" %}</th>
+      <td>
+        <p class="help">
+          {% translate "The claims of the last successful sign-in, the email may have changed since:" %}
+        </p>
+        {{ claims }}
+      </td>
+    </tr>
+  </table>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  {% for fieldset in adminform %}
+  {% include "admin/includes/fieldset.html" %}
+  {% endfor %}
+  <div class="submit-row">
+    <input type="submit" value="{% translate 'Continue' %}">
+    <a href="{% url opts|admin_urlname:'change' identity.pk %}" class="closelink" role="button">{% translate 'Cancel' %}</a>
+  </div>
+</form>
+{% endblock %}
