@@ -158,3 +158,17 @@ class User(AbstractBaseUser, core_models.BaseModel, auth_models.PermissionsMixin
     def normalize_username(cls, username):
         # Applied to the email on every `full_clean()`, keep the stored form.
         return UserManager.normalize_email(username)
+
+    def get_last_used_identity(self):
+        """Return the identity the user last logged in with, or None.
+
+        A user may have several identities, some of them never used to log in.
+        Prefer the most recently updated one holding an ID token, the IdP needs
+        it as a logout hint.
+        """
+        identities = list(self.identity_providers.order_by("-updated_at"))
+        for identity in identities:
+            # `extra_data` is encrypted: it can't be filtered in the database.
+            if identity.extra_data.get("id_token"):
+                return identity
+        return identities[0] if identities else None

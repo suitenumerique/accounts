@@ -11,6 +11,8 @@ import pytest
 
 from core import factories
 
+from authentication.factories import IdentityProviderUserFactory
+
 User = get_user_model()
 
 
@@ -81,3 +83,27 @@ def test_models_users_get_by_natural_key_email_matching():
     for email in ["dısk@example.com", "diſk@example.com", "disK@example.com"]:
         with pytest.raises(User.DoesNotExist):
             User.objects.get_by_natural_key(email)
+
+
+def test_models_users_get_last_used_identity():
+    """The most recently updated identity holding an ID token should be returned."""
+    user = factories.UserFactory()
+    IdentityProviderUserFactory(user=user, extra_data={"id_token": "old-id-token"})
+    last_used = IdentityProviderUserFactory(
+        user=user, extra_data={"id_token": "last-id-token"}
+    )
+    # Most recently updated, but never used to log in.
+    IdentityProviderUserFactory(user=user, extra_data={})
+    # The identity of another user should be ignored.
+    IdentityProviderUserFactory(extra_data={"id_token": "other-id-token"})
+
+    assert user.get_last_used_identity() == last_used
+
+
+def test_models_users_get_last_used_identity_without_id_token():
+    """Without any ID token, the most recently updated identity should be returned."""
+    user = factories.UserFactory()
+    IdentityProviderUserFactory(user=user, extra_data={})
+    last_updated = IdentityProviderUserFactory(user=user, extra_data={})
+
+    assert user.get_last_used_identity() == last_updated

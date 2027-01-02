@@ -33,6 +33,10 @@ and this project adheres to
 - ⬆️(dependencies) update Django to 6.1.4
 - ⬆️(frontend) update nginx to 1.31.11
 
+### Fixed
+
+- 🐛(auth) log out the users with several identities
+
 ## [v0.7.0] - 2026-12-02
 
 ### Added
