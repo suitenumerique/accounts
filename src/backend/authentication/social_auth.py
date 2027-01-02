@@ -1,6 +1,7 @@
 """Accounts's custom classes for Python Social Auth."""
 
 from django.conf import settings
+from django.utils.translation import gettext
 
 from oauth2_provider.models import get_application_model
 from social_core.exceptions import AuthException
@@ -9,10 +10,11 @@ from social_django.models import DjangoStorage
 from social_django.strategy import DjangoStrategy
 
 from core.utils import analytics
-from core.utils.urls import get_query_params
+from core.utils.urls import add_query_params, get_query_params
 
 from authentication.models import IdentityProviderUser, SignIn, SignInStatus
 from authentication.utils import get_claim_from_identity_providers
+from users.models import User
 
 
 class OptionalURLSettingStrategy(DjangoStrategy):
@@ -29,6 +31,45 @@ class AccountsDjangoStorage(DjangoStorage):
     """Custom storage to encrypt the `extra_data` content."""
 
     user = IdentityProviderUser
+
+
+class EmailAlreadyUsed(AuthException):
+    """The email returned by the identity provider belongs to another user."""
+
+    def __init__(self, backend, email, other_user):
+        super().__init__(
+            backend,
+            "The email returned by the identity provider belongs to another user: "
+            f"{other_user.pk}",
+        )
+        self.email = email
+
+
+def ensure_unique_email(backend, details, *args, user=None, **kwargs):
+    """Pipeline function refusing the sign-in when the email returned by the
+    identity provider belongs to another user than `user`.
+
+    `user` is the user found by the previous steps: the user of the known identity
+    (`social_user`), or the active user with this email (`associate_by_email`), or
+    None.
+
+    Two cases are refused, as they would otherwise fail on the email uniqueness:
+    - a known identity for which the identity provider now returns the email of
+      another user, often another account of the same person: `user_details`
+      would update its user's email to it;
+    - an unknown identity with the email of an inactive user, ignored by
+      `associate_by_email`: `create_user` would create a user with it.
+
+    `SignInExceptionMiddleware` stores the failed sign-in with the email and the
+    other user's pk in its reason, and shows the user a generic message.
+    """
+    email = details.get("email")
+    if not email:
+        return None
+    owner = User.objects.filter(email=User.objects.normalize_email(email)).first()
+    if owner is not None and owner != user:
+        raise EmailAlreadyUsed(backend, email, owner)
+    return None
 
 
 def record_sign_in(backend, status, *, user=None, id_token=None, reason=""):
@@ -76,8 +117,10 @@ class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
                 backend,
                 SignInStatus.FAILURE,
                 id_token=getattr(exception, "id_token", None) or backend.id_token,
-                reason=str(exception),
+                reason=self.get_sign_in_reason(exception),
             )
+            # Given to the error page by `get_redirect_uri`, for the support.
+            request.failed_sign_in = sign_in
             analytics.capture_event(
                 "auth:log-in-failed",
                 distinct_id=str(sign_in.user.pk) if sign_in.user else None,
@@ -89,6 +132,44 @@ class SignInExceptionMiddleware(SocialAuthExceptionMiddleware):
                 },
             )
         return super().process_exception(request, exception)
+
+    def get_sign_in_reason(self, exception):
+        """Return the reason for the failed sign-in, including the email address
+        if `EmailAlreadyUsed` is raised. Useful for support.
+
+        The email is kept out of the exception message, which may be logged.
+        """
+        if isinstance(exception, EmailAlreadyUsed):
+            return f"{exception} ({exception.email})"
+        return str(exception)
+
+    def get_message(self, request, exception):
+        """Keep the pk of the user owning the email out of the `messages` cookie.
+
+        The cookie is readable by the user: the pk is only stored in the failed
+        sign-in reason, for the support.
+        """
+        if isinstance(exception, EmailAlreadyUsed):
+            return gettext("This email address is already used by another account.")
+        return super().get_message(request, exception)
+
+    def get_redirect_uri(self, request, exception):
+        """Tell the error page why the sign-in failed, for the errors it explains.
+
+        Only a fixed code and the pk of the failed sign-in are added, as the
+        exception message may hold internal details. The user can give this pk
+        to the support.
+        """
+        url = super().get_redirect_uri(request, exception)
+        if url and isinstance(exception, EmailAlreadyUsed):
+            url = add_query_params(
+                url,
+                {
+                    "error": "email_already_used",
+                    "reference": str(request.failed_sign_in.pk),
+                },
+            )
+        return url
 
 
 def capture_events(
